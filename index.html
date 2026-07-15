@@ -85,6 +85,8 @@ main{flex:1; display:flex; min-height:0;}
   touch-action:none;
 }
 #cv{width:100%; height:100%; display:block; cursor:move;}
+#zoomBadge{position:absolute; right:6px; bottom:6px; display:flex; gap:4px; align-items:center; background:rgba(0,0,0,.6); border-radius:8px; padding:2px 4px; font-size:11px; color:#fff; user-select:none; z-index:2;}
+#zoomBadge button{padding:1px 6px; font-size:12px; line-height:1;}
 #navRow{display:flex; gap:8px; align-items:center; width:min(555px,100%);}
 #imgName{flex:1; text-align:center; color:var(--tx2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 #textInput{width:min(555px,100%); height:52px; resize:vertical; font-size:14px; flex-shrink:0;}
@@ -149,7 +151,7 @@ dialog h2{font-size:15px; color:var(--ac); margin-bottom:10px;}
   </aside>
 
   <section id="center">
-    <div id="canvasWrap"><canvas id="cv" width="370" height="320"></canvas></div>
+    <div id="canvasWrap"><canvas id="cv" width="370" height="320"></canvas><div id="zoomBadge"><span id="zoomLabel">100%</span><button id="btnZoomReset" title="ズームをリセット">⟲</button></div></div>
     <div id="navRow">
       <button id="btnPrev">◀ 前</button>
       <span id="imgName">画像を読み込んでください</span>
@@ -255,7 +257,22 @@ dialog h2{font-size:15px; color:var(--ac); margin-bottom:10px;}
 
 <dialog id="exportDlg">
   <h2>📦 ZIP書き出し</h2>
-  <div class="small">言語ごとに ZIP を作成します（01.png〜 + main.png 240×240 + tab.png 96×74。スタンプは 370×320px・透過PNG）。</div>
+  <div class="small">言語ごとに透過PNGをZIPにまとめて書き出します。用途に合わせて書き出しサイズを選べます。</div>
+  <div class="row" style="margin-top:8px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--bg);">
+    <label>書き出しサイズ
+      <select id="expSize">
+        <option value="370x320">LINEスタンプ (370×320)</option>
+        <option value="1080x1080">正方形 Instagram (1080×1080)</option>
+        <option value="1280x720">横長 EC / YouTube (1280×720)</option>
+        <option value="1000x1500">縦長 Pinterest (1000×1500)</option>
+        <option value="1080x1350">縦長 バナー (1080×1350)</option>
+        <option value="custom">カスタム（自由入力）</option>
+      </select>
+    </label>
+    <label>幅 <input type="number" id="expW" min="50" max="4000" value="370" style="width:64px">px</label>
+    <label>高さ <input type="number" id="expH" min="50" max="4000" value="320" style="width:64px">px</label>
+  </div>
+  <div class="small" id="expSizeNote">※「LINEスタンプ」を選んだときのみ main.png(240×240)・tab.png(96×74) も同梱します。</div>
   <div class="expLang" id="expLangList"></div>
   <div class="row" style="margin-top:6px">
     <label>メイン画像に使う番号 <input type="number" id="expMain" min="1" value="1" style="width:56px"></label>
@@ -516,29 +533,50 @@ function drawTextBlock(c2d, text, pos, st, fontFam){
   return fit;
 }
 
+function scaleStyleForOutput(st, k){
+  if(k===1) return st;
+  return {...st,
+    baseSize: st.baseSize*k,
+    letterSpacing: (st.letterSpacing||0)*k,
+    o1:{...st.o1, width:st.o1.width*k},
+    o2:{...st.o2, width:st.o2.width*k},
+    o3:{...st.o3, width:st.o3.width*k},
+    shadow:{...st.shadow, blur:st.shadow.blur*k, dx:st.shadow.dx*k, dy:st.shadow.dy*k},
+    glow:{...st.glow, blur:st.glow.blur*k},
+    extrude:{...st.extrude, depth:st.extrude.depth*k},
+    plate:{...st.plate, radius:st.plate.radius*k},
+  };
+}
 function renderSticker(i, langKey, opt={}){
-  const {withText=true, guide=false, margin=10} = opt;
-  const c=document.createElement("canvas"); c.width=370; c.height=320;
+  const {withText=true, guide=false, margin=10, outW=370, outH=320} = opt;
+  const c=document.createElement("canvas"); c.width=outW; c.height=outH;
   const g=c.getContext("2d");
   g.imageSmoothingQuality="high";
   const item=state.items[i];
   if(!item) return c;
+  const kx=outW/370, ky=outH/320;
   // 画像を余白付きで contain 配置
-  const availW=370-margin*2, availH=320-margin*2;
+  const mx=margin*kx, my=margin*ky;
+  const availW=outW-mx*2, availH=outH-my*2;
   const s=Math.min(availW/item.img.width, availH/item.img.height);
   const dw=item.img.width*s, dh=item.img.height*s;
-  g.drawImage(item.img, (370-dw)/2, (320-dh)/2, dw, dh);
-  // テキスト
+  g.drawImage(item.img, (outW-dw)/2, (outH-dh)/2, dw, dh);
+  // テキスト（位置・寸法を出力サイズにスケール。文字サイズ・縁取りは高さ基準）
   if(withText && langKey!=="none"){
     const txt=getText(langKey,i);
-    if(txt) drawTextBlock(g, txt, item.pos, effStyle(item), effFont(item,langKey));
+    if(txt){
+      const p=item.pos;
+      const sp={ x:p.x*kx, y:p.y*ky, boxW:p.boxW*kx, boxH:p.boxH*ky, angle:p.angle, scale:p.scale };
+      const sSt=scaleStyleForOutput(effStyle(item), ky);
+      drawTextBlock(g, txt, sp, sSt, effFont(item,langKey));
+    }
   }
   if(guide){
     const p=item.pos;
     g.save();
-    g.translate(p.x,p.y); g.rotate((p.angle||0)*Math.PI/180);
+    g.translate(p.x*kx,p.y*ky); g.rotate((p.angle||0)*Math.PI/180);
     g.strokeStyle="rgba(6,199,85,.9)"; g.setLineDash([6,4]); g.lineWidth=1.5;
-    g.strokeRect(-p.boxW/2,-p.boxH/2,p.boxW,p.boxH);
+    g.strokeRect(-p.boxW*kx/2,-p.boxH*ky/2,p.boxW*kx,p.boxH*ky);
     g.setLineDash([]);
     g.beginPath(); g.moveTo(-8,0); g.lineTo(8,0); g.moveTo(0,-8); g.lineTo(0,8); g.stroke();
     g.restore();
@@ -775,8 +813,23 @@ $("btnResetPos").onclick=()=>{
   item.pos=defaultPos(); syncPosUI(); refreshEditor(); saveLocal();
 };
 
-/* ドラッグで移動 */
-let dragging=false;
+/* ドラッグで移動 ＋ ホイールズーム／パン */
+let dragging=false, panning=false, panStart=null;
+let zS=1, zTx=0, zTy=0;
+const cwrap=$("canvasWrap");
+function applyZoom(){ cv.style.transformOrigin="0 0"; cv.style.transform=`translate(${zTx}px,${zTy}px) scale(${zS})`; }
+function clampPan(){ const r=cwrap.getBoundingClientRect(); zTx=clamp(zTx, r.width*(1-zS), 0); zTy=clamp(zTy, r.height*(1-zS), 0); }
+function updateZoomLabel(){ const el=$("zoomLabel"); if(el) el.textContent=Math.round(zS*100)+"%"; }
+function resetZoom(){ zS=1; zTx=0; zTy=0; applyZoom(); updateZoomLabel(); }
+cwrap.addEventListener("wheel",e=>{
+  e.preventDefault();
+  const r=cwrap.getBoundingClientRect();
+  const px=e.clientX-r.left, py=e.clientY-r.top;
+  const ns=clamp(zS*(e.deltaY<0?1.2:1/1.2), 1, 6);
+  zTx=px-(px-zTx)/zS*ns; zTy=py-(py-zTy)/zS*ns; zS=ns;
+  if(zS<=1.001){ zS=1; zTx=0; zTy=0; }
+  clampPan(); applyZoom(); updateZoomLabel();
+},{passive:false});
 function evPos(e){
   const r=cv.getBoundingClientRect();
   return { x:(e.clientX-r.left)*370/r.width, y:(e.clientY-r.top)*320/r.height };
@@ -790,9 +843,21 @@ function dragMove(e){
   refreshEditor();
   e.preventDefault();
 }
-cv.addEventListener("pointerdown",e=>{ dragging=true; cv.setPointerCapture(e.pointerId); dragMove(e); });
-cv.addEventListener("pointermove",dragMove);
-cv.addEventListener("pointerup",()=>{ dragging=false; saveLocal(); });
+cv.addEventListener("contextmenu",e=>e.preventDefault());
+cv.addEventListener("pointerdown",e=>{
+  if(e.button===2 || e.button===1 || e.shiftKey){ // 右/中/Shift＋ドラッグ＝パン（拡大時のみ）
+    if(zS>1){ panning=true; panStart={x:e.clientX-zTx,y:e.clientY-zTy}; cv.setPointerCapture(e.pointerId); }
+    e.preventDefault(); return;
+  }
+  dragging=true; cv.setPointerCapture(e.pointerId); dragMove(e);
+});
+cv.addEventListener("pointermove",e=>{
+  if(panning){ zTx=e.clientX-panStart.x; zTy=e.clientY-panStart.y; clampPan(); applyZoom(); return; }
+  dragMove(e);
+});
+cv.addEventListener("pointerup",()=>{ if(panning){ panning=false; return; } if(dragging){ dragging=false; saveLocal(); } });
+cv.addEventListener("dblclick",e=>{ e.preventDefault(); resetZoom(); });
+$("btnZoomReset").onclick=resetZoom;
 document.addEventListener("keydown",e=>{
   if(["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)) return;
   const item=state.items[state.cur]; if(!item) return;
@@ -1079,6 +1144,9 @@ $("expRun").onclick=async ()=>{
   const log=m=>{ $("expLog").textContent+=m+"\n"; $("expLog").scrollTop=1e9; };
   const langs=[...document.querySelectorAll(".expChk:checked")].map(c=>c.value);
   if(!langs.length){ alert("言語を選択してください"); return; }
+  const outW=clamp(Math.round(+$("expW").value||370),50,4000);
+  const outH=clamp(Math.round(+$("expH").value||320),50,4000);
+  const isLine=(outW===370 && outH===320);
   const mainIdx=clamp((+$("expMain").value||1)-1,0,state.items.length-1);
   const tabIdx=clamp((+$("expTab").value||1)-1,0,state.items.length-1);
   const mtText=$("expMainText").checked;
@@ -1089,25 +1157,50 @@ $("expRun").onclick=async ()=>{
       const l=LANGS.find(x=>x.key===lk);
       const count=Math.min(+document.querySelector(`.expCnt[data-lang=${lk}]`).value, state.items.length);
       if(count<1){ log(`⚠ ${l.label}：画像がないためスキップ`); continue; }
-      log(`▶ ${l.label}：${count}個で作成中…`);
+      log(`▶ ${l.label}：${count}枚（${outW}×${outH}px）で作成中…`);
       const zip=new JSZip();
       for(let i=0;i<count;i++){
-        const c=renderSticker(i,lk,{margin});
+        const c=renderSticker(i,lk,{margin,outW,outH});
         zip.file(String(i+1).padStart(2,"0")+".png", await canvasBlob(c));
       }
-      const mainC=scaleInto(renderSticker(mainIdx,lk,{margin,withText:mtText}),240,240);
-      const tabC=scaleInto(renderSticker(tabIdx,lk,{margin,withText:mtText}),96,74);
-      zip.file("main.png",await canvasBlob(mainC));
-      zip.file("tab.png",await canvasBlob(tabC));
+      let extra="";
+      if(isLine){
+        const mainC=scaleInto(renderSticker(mainIdx,lk,{margin,withText:mtText}),240,240);
+        const tabC=scaleInto(renderSticker(tabIdx,lk,{margin,withText:mtText}),96,74);
+        zip.file("main.png",await canvasBlob(mainC));
+        zip.file("tab.png",await canvasBlob(tabC));
+        extra=" + main.png(240×240) + tab.png(96×74)";
+      }
       const blob=await zip.generateAsync({type:"blob"});
-      downloadBlob(blob,`LINEスタンプ_${l.label.replace(/[（）()\/\s]/g,"")}_${count}個.zip`);
-      log(`✅ ${l.label} 完了（${String(count).padStart(2,"0")}枚 + main.png + tab.png）`);
+      const langName=l.label.replace(/[（）()\/\s]/g,"");
+      const zipName=isLine ? `LINEスタンプ_${langName}_${count}個.zip`
+                           : `${langName}_${outW}x${outH}_${count}枚.zip`;
+      downloadBlob(blob, zipName);
+      log(`✅ ${l.label} 完了（${String(count).padStart(2,"0")}枚${extra}）`);
       await new Promise(r=>setTimeout(r,500));
     }
     log("🎉 すべて完了！ブラウザのダウンロードフォルダをご確認ください。");
   }catch(err){ log("❌ エラー: "+err.message); }
   $("expRun").disabled=false;
 };
+// 書き出しサイズ プリセット⇔自由入力の連動
+$("expSize").addEventListener("change",()=>{
+  const v=$("expSize").value;
+  if(v!=="custom"){ const parts=v.split("x"); $("expW").value=parts[0]; $("expH").value=parts[1]; }
+  updateExpSizeNote();
+});
+["expW","expH"].forEach(id=>$(id).addEventListener("input",()=>{
+  const key=$("expW").value+"x"+$("expH").value;
+  const opt=[...$("expSize").options].find(o=>o.value===key);
+  $("expSize").value = opt ? key : "custom";
+  updateExpSizeNote();
+}));
+function updateExpSizeNote(){
+  const isLine=(+$("expW").value===370 && +$("expH").value===320);
+  $("expSizeNote").textContent = isLine
+    ? "※「LINEスタンプ」サイズです。main.png(240×240)・tab.png(96×74) も同梱します。"
+    : "※このサイズでは各画像のみ書き出します（main/tabはLINEスタンプサイズのときだけ付きます）。";
+}
 
 /* ================= 保存・復元 ================= */
 const LS_KEY="line_stamp_maker_global_v1";
