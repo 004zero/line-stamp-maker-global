@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LINEスタンプメーカー 海外版</title>
+<script src="lib/jszip.min.js"></script>
+<script src="lib/xlsx.full.min.js"></script>
+<style>
+:root{
+  --bg:#1b1e26; --bg2:#232733; --bg3:#2c3140; --line:#3a4052;
+  --tx:#e8eaf0; --tx2:#9aa1b5; --ac:#06c755; --ac2:#00b34a;
+  --warn:#ffb020; --err:#ff5b6a;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{height:100%;}
+body{
+  background:var(--bg); color:var(--tx);
+  font-family:"Yu Gothic UI","Meiryo",sans-serif; font-size:13px;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+button{
+  background:var(--bg3); color:var(--tx); border:1px solid var(--line);
+  border-radius:6px; padding:6px 10px; cursor:pointer; font-size:12px;
+  font-family:inherit;
+}
+button:hover{background:#374057;}
+button.primary{background:var(--ac); border-color:var(--ac); color:#fff; font-weight:bold;}
+button.primary:hover{background:var(--ac2);}
+select,input[type=text],input[type=number],textarea{
+  background:var(--bg); color:var(--tx); border:1px solid var(--line);
+  border-radius:5px; padding:4px 6px; font-family:inherit; font-size:12px;
+}
+input[type=color]{width:26px; height:22px; border:1px solid var(--line); border-radius:4px; background:none; padding:0; cursor:pointer;}
+input[type=range]{accent-color:var(--ac);}
+input[type=checkbox],input[type=radio]{accent-color:var(--ac);}
+label{user-select:none;}
+
+header{
+  display:flex; align-items:center; gap:8px; padding:8px 12px;
+  background:var(--bg2); border-bottom:1px solid var(--line); flex-wrap:wrap;
+}
+header h1{font-size:15px; margin-right:6px; color:var(--ac); white-space:nowrap;}
+header .sp{flex:1;}
+
+#langbar{
+  display:flex; gap:4px; padding:6px 12px; background:var(--bg2);
+  border-bottom:1px solid var(--line); flex-wrap:wrap; align-items:center;
+}
+.langtab{
+  padding:5px 12px; border-radius:14px; border:1px solid var(--line);
+  cursor:pointer; background:var(--bg3); font-size:12px; white-space:nowrap;
+}
+.langtab.active{background:var(--ac); border-color:var(--ac); color:#fff; font-weight:bold;}
+.langtab .cnt{opacity:.75; font-size:10px; margin-left:3px;}
+
+main{flex:1; display:flex; min-height:0;}
+#sidebar{
+  width:230px; background:var(--bg2); border-right:1px solid var(--line);
+  display:flex; flex-direction:column; min-height:0;
+}
+#sidebar .head{padding:6px 10px; border-bottom:1px solid var(--line); color:var(--tx2); display:flex; justify-content:space-between; align-items:center;}
+#grid{flex:1; overflow-y:auto; padding:8px; display:grid; grid-template-columns:1fr 1fr; gap:8px; align-content:start;}
+.thumb{
+  border:2px solid var(--line); border-radius:8px; background:
+    repeating-conic-gradient(#3a3f4e 0 25%, #2e3342 0 50%) 0 0/14px 14px;
+  cursor:pointer; position:relative; overflow:hidden; aspect-ratio:370/320;
+}
+.thumb.sel{border-color:var(--ac); box-shadow:0 0 0 2px rgba(6,199,85,.35);}
+.thumb canvas{width:100%; height:100%; display:block;}
+.thumb .no{
+  position:absolute; left:2px; top:2px; background:rgba(0,0,0,.65); color:#fff;
+  font-size:10px; padding:1px 5px; border-radius:8px;
+}
+.thumb .miss{
+  position:absolute; right:2px; top:2px; background:var(--warn); color:#000;
+  font-size:9px; padding:1px 4px; border-radius:8px; font-weight:bold;
+}
+
+#center{flex:1; display:flex; flex-direction:column; align-items:center; overflow-y:auto; padding:14px; gap:10px; min-width:0;}
+#canvasWrap{
+  width:min(555px, 100%); aspect-ratio:370/320; position:relative; flex-shrink:0;
+  background:repeating-conic-gradient(#3a3f4e 0 25%, #2e3342 0 50%) 0 0/20px 20px;
+  border:1px solid var(--line); border-radius:8px; overflow:hidden;
+  touch-action:none;
+}
+#cv{width:100%; height:100%; display:block; cursor:move;}
+#navRow{display:flex; gap:8px; align-items:center; width:min(555px,100%);}
+#imgName{flex:1; text-align:center; color:var(--tx2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+#textInput{width:min(555px,100%); height:52px; resize:vertical; font-size:14px; flex-shrink:0;}
+.posRow{display:flex; gap:10px; flex-wrap:wrap; width:min(555px,100%); align-items:center; background:var(--bg2); border:1px solid var(--line); border-radius:8px; padding:8px 10px;}
+.posRow label{display:flex; align-items:center; gap:4px; font-size:11px; color:var(--tx2); white-space:nowrap;}
+.posRow input[type=range]{width:90px;}
+.hint{color:var(--tx2); font-size:11px; width:min(555px,100%);}
+
+#stylePanel{
+  width:300px; background:var(--bg2); border-left:1px solid var(--line);
+  overflow-y:auto; padding:10px; display:flex; flex-direction:column; gap:10px;
+}
+.box{border:1px solid var(--line); border-radius:8px; padding:8px; display:flex; flex-direction:column; gap:6px; background:var(--bg);}
+.box>h3{font-size:12px; color:var(--ac); font-weight:bold;}
+.row{display:flex; align-items:center; gap:6px; flex-wrap:wrap;}
+.row label{display:flex; align-items:center; gap:4px; font-size:11px; color:var(--tx2); white-space:nowrap;}
+.row input[type=range]{flex:1; min-width:50px;}
+.row .val{font-size:10px; color:var(--tx2); min-width:26px; text-align:right;}
+.presets{display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px;}
+.presets button{font-size:11px; padding:5px 2px;}
+
+dialog{
+  background:var(--bg2); color:var(--tx); border:1px solid var(--line);
+  border-radius:12px; padding:18px; max-width:560px; width:92%;
+  margin:auto;
+}
+dialog::backdrop{background:rgba(0,0,0,.6);}
+dialog h2{font-size:15px; color:var(--ac); margin-bottom:10px;}
+.expLang{display:grid; grid-template-columns:auto 1fr auto; gap:6px 10px; align-items:center; margin:8px 0;}
+.expLang .nm{font-size:13px;}
+#expLog{max-height:130px; overflow-y:auto; font-size:11px; color:var(--tx2); white-space:pre-wrap; margin-top:8px;}
+.dlgBtns{display:flex; gap:8px; justify-content:flex-end; margin-top:14px;}
+.small{font-size:11px; color:var(--tx2);}
+.tag{background:var(--bg3); border-radius:8px; padding:1px 7px; font-size:10px; color:var(--tx2);}
+#toast{
+  position:fixed; bottom:18px; left:50%; transform:translateX(-50%);
+  background:var(--ac); color:#fff; padding:9px 18px; border-radius:20px;
+  font-weight:bold; display:none; z-index:99; box-shadow:0 4px 14px rgba(0,0,0,.4);
+  max-width:80%; text-align:center;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🌏 LINEスタンプメーカー 海外版</h1>
+  <button class="primary" id="btnLoadImg">📁 画像読み込み（最大40枚）</button>
+  <button id="btnLoadCsv">📊 Excel / CSV 読み込み</button>
+  <button id="btnTpl">📄 テンプレCSV</button>
+  <span class="sp"></span>
+  <button id="btnSave">💾 プロジェクト保存</button>
+  <button id="btnLoad">📂 プロジェクト読込</button>
+  <button class="primary" id="btnExport">📦 ZIP書き出し</button>
+</header>
+
+<div id="langbar"></div>
+
+<main>
+  <aside id="sidebar">
+    <div class="head"><span>画像一覧</span><span id="imgCount" class="tag">0枚</span></div>
+    <div id="grid"></div>
+  </aside>
+
+  <section id="center">
+    <div id="canvasWrap"><canvas id="cv" width="370" height="320"></canvas></div>
+    <div id="navRow">
+      <button id="btnPrev">◀ 前</button>
+      <span id="imgName">画像を読み込んでください</span>
+      <button id="btnNext">次 ▶</button>
+      <label style="font-size:11px;color:var(--tx2)"><input type="checkbox" id="chkGuide" checked> ガイド表示</label>
+    </div>
+    <textarea id="textInput" placeholder="この画像・この言語のテキスト（改行で手動改行）"></textarea>
+    <div class="posRow" id="transRow">
+      <button id="btnTransOne" class="primary">🌐 日本語からこの言語へ翻訳（この画像）</button>
+      <button id="btnTransLang">この言語の空欄をまとめて翻訳</button>
+      <button id="btnTransAll">全言語をまとめて自動翻訳</button>
+      <label><input type="checkbox" id="chkAutoTrans" checked> タブ切替時に空欄を自動翻訳</label>
+      <span id="transStatus" class="small"></span>
+    </div>
+    <div class="posRow">
+      <label>枠の幅 <input type="range" id="posW" min="60" max="370" value="340"><span class="val" id="posWv"></span></label>
+      <label>枠の高さ <input type="range" id="posH" min="30" max="320" value="110"><span class="val" id="posHv"></span></label>
+      <label>回転 <input type="range" id="posA" min="-30" max="30" value="0"><span class="val" id="posAv"></span></label>
+      <label>個別サイズ <input type="range" id="posS" min="50" max="150" value="100"><span class="val" id="posSv"></span></label>
+      <button id="btnCopyPos">この位置を全画像へコピー</button>
+      <button id="btnResetPos">位置リセット</button>
+    </div>
+    <div class="hint">💡 プレビュー上をドラッグして文字位置を移動（矢印キー：1px、Shift+矢印：10px）。位置は画像ごとに自動保存され、<b>全言語で共有</b>されます。文字が枠に入らないときは自動で縮小・改行されます。</div>
+  </section>
+
+  <aside id="stylePanel">
+    <div class="box">
+      <h3>✨ エフェクトプリセット</h3>
+      <div class="presets" id="presets"></div>
+    </div>
+
+    <div class="box">
+      <h3>🔤 フォント</h3>
+      <div class="row"><select id="fontSel" style="flex:1"></select></div>
+      <div class="row">
+        <label><input type="checkbox" id="fBold" checked> 太字</label>
+        <label><input type="checkbox" id="fItalic"> 斜体</label>
+        <button id="btnFontUp" style="margin-left:auto">＋フォント追加(.ttf/.otf)</button>
+      </div>
+      <div class="row">
+        <label style="flex:1">この言語専用フォント
+          <select id="langFontSel" style="flex:1"><option value="">（共通フォントを使用）</option></select>
+        </label>
+      </div>
+      <div class="row">
+        <label style="flex:1">基本サイズ <input type="range" id="fSize" min="16" max="90" value="44"><span class="val" id="fSizeV"></span></label>
+      </div>
+      <div class="row">
+        <label style="flex:1">行間 <input type="range" id="fLineH" min="90" max="180" value="115"><span class="val" id="fLineHv"></span></label>
+        <label style="flex:1">字間 <input type="range" id="fLs" min="-5" max="20" value="0"><span class="val" id="fLsV"></span></label>
+      </div>
+    </div>
+
+    <div class="box">
+      <h3>🎨 文字色</h3>
+      <div class="row">
+        <label><input type="radio" name="fillType" value="solid" checked> 単色</label>
+        <input type="color" id="cFill" value="#ffffff">
+        <label><input type="radio" name="fillType" value="gradient"> グラデ</label>
+        <input type="color" id="cGrad1" value="#ff5b8d">
+        <input type="color" id="cGrad2" value="#ffd93d">
+        <label>角度 <input type="range" id="gradA" min="0" max="360" value="90" style="width:50px"><span class="val" id="gradAv"></span></label>
+      </div>
+    </div>
+
+    <div class="box">
+      <h3>⭕ 縁取り（内側から3重まで）</h3>
+      <div class="row"><label><input type="checkbox" id="o1on" checked> 縁1</label><input type="color" id="o1c" value="#000000"><input type="range" id="o1w" min="1" max="20" value="6"><span class="val" id="o1wv"></span></div>
+      <div class="row"><label><input type="checkbox" id="o2on"> 縁2</label><input type="color" id="o2c" value="#ffffff"><input type="range" id="o2w" min="2" max="30" value="12"><span class="val" id="o2wv"></span></div>
+      <div class="row"><label><input type="checkbox" id="o3on"> 縁3</label><input type="color" id="o3c" value="#06c755"><input type="range" id="o3w" min="4" max="40" value="18"><span class="val" id="o3wv"></span></div>
+    </div>
+
+    <div class="box">
+      <h3>🌟 エフェクト</h3>
+      <div class="row"><label><input type="checkbox" id="shOn"> 影</label><input type="color" id="shC" value="#000000">
+        <label>ぼかし<input type="range" id="shB" min="0" max="20" value="5" style="width:44px"></label>
+        <label>X<input type="number" id="shX" value="3" style="width:42px"></label>
+        <label>Y<input type="number" id="shY" value="3" style="width:42px"></label>
+      </div>
+      <div class="row"><label><input type="checkbox" id="glOn"> グロー（光）</label><input type="color" id="glC" value="#ffee55">
+        <label>強さ<input type="range" id="glB" min="4" max="30" value="14"></label>
+      </div>
+      <div class="row"><label><input type="checkbox" id="exOn"> 立体（3D）</label><input type="color" id="exC" value="#444444">
+        <label>深さ<input type="range" id="exD" min="1" max="12" value="5" style="width:50px"></label>
+        <label>角度<input type="range" id="exA" min="0" max="360" value="60" style="width:50px"></label>
+      </div>
+      <div class="row"><label><input type="checkbox" id="plOn"> 背景プレート</label><input type="color" id="plC" value="#ffffff">
+        <label>不透明<input type="range" id="plA" min="10" max="100" value="85" style="width:44px"></label>
+        <label>角丸<input type="range" id="plR" min="0" max="30" value="12" style="width:44px"></label>
+      </div>
+    </div>
+
+    <div class="box">
+      <h3>🖼 この画像だけ</h3>
+      <div class="row">
+        <label><input type="checkbox" id="chkOverride"> この画像だけ個別スタイルにする</label>
+      </div>
+      <div class="row"><button id="btnStyleAll" style="flex:1">全画像を共通スタイルに統一</button></div>
+      <div class="small">個別スタイルON中の変更はこの画像だけに反映されます。</div>
+    </div>
+  </aside>
+</main>
+
+<dialog id="exportDlg">
+  <h2>📦 ZIP書き出し</h2>
+  <div class="small">言語ごとに ZIP を作成します（01.png〜 + main.png 240×240 + tab.png 96×74。スタンプは 370×320px・透過PNG）。</div>
+  <div class="expLang" id="expLangList"></div>
+  <div class="row" style="margin-top:6px">
+    <label>メイン画像に使う番号 <input type="number" id="expMain" min="1" value="1" style="width:56px"></label>
+    <label>タブ画像に使う番号 <input type="number" id="expTab" min="1" value="1" style="width:56px"></label>
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="expMainText"> メイン/タブ画像にも文字を入れる</label>
+    <label>画像の余白 <input type="number" id="expMargin" min="0" max="40" value="10" style="width:50px">px</label>
+  </div>
+  <div id="expLog"></div>
+  <div class="dlgBtns">
+    <button id="expClose">閉じる</button>
+    <button class="primary" id="expRun">選択した言語をZIP作成</button>
+  </div>
+</dialog>
+
+<input type="file" id="fileImg" accept="image/png,image/webp,image/jpeg" multiple hidden>
+<input type="file" id="fileCsv" accept=".csv,.xlsx,.xls" hidden>
+<input type="file" id="fileFont" accept=".ttf,.otf,.woff,.woff2" multiple hidden>
+<input type="file" id="fileProj" accept=".json" hidden>
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ================= 基本データ ================= */
+const LANGS = [
+  {key:"ja",   label:"日本語",         defCount:40, gt:"ja",    csvKeys:["日本語","japanese","ja","jp"]},
+  {key:"zhtw", label:"繁体字（台湾）",  defCount:40, gt:"zh-TW", csvKeys:["繁体","台湾","zh-tw","zhtw","tw","chinese"]},
+  {key:"th",   label:"タイ語",         defCount:40, gt:"th",    csvKeys:["タイ","th","thai"]},
+  {key:"en",   label:"英語",           defCount:40, gt:"en",    csvKeys:["英語","en","english"]},
+  {key:"none", label:"文字なし",       defCount:40, gt:null,    csvKeys:[]},
+  {key:"id",   label:"インドネシア語",  defCount:16, gt:"id",    csvKeys:["インドネシア","id","indonesia"]},
+  {key:"yue",  label:"広東語（香港）",  defCount:16, gt:"yue",   csvKeys:["広東","香港","yue","hk","canton"]},
+];
+const FONTS = [
+  ['"HGP創英角ポップ体","HGSoeiKakupoptai"','★HGP創英角ポップ体（極太ポップ・Office）'],
+  ['"HGS創英角ポップ体","HGSoeiKakupoptai"','★HGS創英角ポップ体'],
+  ['"HGP創英角ゴシックUB","HGPSoeiKakugothicUB"','★HGP創英角ゴシックUB（極太）'],
+  ['"HGS創英角ゴシックUB","HGSSoeiKakugothicUB"','★HGS創英角ゴシックUB'],
+  ['"HG丸ゴシックM-PRO","HGMaruGothicMPRO"','★HG丸ゴシックM-PRO（丸ゴシック）'],
+  ['"UD Digi Kyokasho N-B"','UDデジタル教科書体 太字'],
+  ['"Yu Gothic UI"','游ゴシック UI'],
+  ['"Yu Gothic"','游ゴシック'],
+  ['"Yu Mincho"','游明朝'],
+  ['Meiryo','メイリオ'],
+  ['"MS Gothic"','ＭＳ ゴシック'],
+  ['"MS PGothic"','ＭＳ Ｐゴシック'],
+  ['"MS Mincho"','ＭＳ 明朝'],
+  ['"BIZ UDGothic"','BIZ UDゴシック'],
+  ['"BIZ UDPGothic"','BIZ UDPゴシック'],
+  ['"BIZ UDMincho"','BIZ UD明朝'],
+  ['"UD Digi Kyokasho NK-R"','UDデジタル教科書体'],
+  ['"Microsoft JhengHei"','微軟正黑體（繁体字向け）'],
+  ['"Microsoft JhengHei UI"','微軟正黑體UI（繁体字向け）'],
+  ['MingLiU','細明體（繁体字向け）'],
+  ['DFKai-SB','標楷體（繁体字向け）'],
+  ['"Leelawadee UI"','Leelawadee UI（タイ語向け）'],
+  ['Tahoma','Tahoma（タイ語対応）'],
+  ['"Segoe UI"','Segoe UI'],
+  ['"Segoe UI Black"','Segoe UI Black'],
+  ['Arial','Arial'],
+  ['"Arial Black"','Arial Black'],
+  ['Impact','Impact'],
+  ['"Comic Sans MS"','Comic Sans MS'],
+  ['Verdana','Verdana'],
+  ['Georgia','Georgia'],
+  ['"Trebuchet MS"','Trebuchet MS'],
+  ['"Courier New"','Courier New'],
+];
+function defaultStyle(){
+  return {
+    font:'"Yu Gothic UI"', bold:true, italic:false,
+    baseSize:44, lineHeight:1.15, letterSpacing:0,
+    fillType:"solid", color:"#ffffff",
+    grad1:"#ff5b8d", grad2:"#ffd93d", gradAngle:90,
+    o1:{on:true, color:"#000000", width:6},
+    o2:{on:false, color:"#ffffff", width:12},
+    o3:{on:false, color:"#06c755", width:18},
+    shadow:{on:false, color:"#000000", blur:5, dx:3, dy:3},
+    glow:{on:false, color:"#ffee55", blur:14},
+    extrude:{on:false, color:"#444444", depth:5, angle:60},
+    plate:{on:false, color:"#ffffff", alpha:0.85, radius:12},
+  };
+}
+function defaultPos(){ return {x:185, y:262, boxW:340, boxH:110, angle:0, scale:1}; }
+
+const PRESETS = [
+  ["白フチポップ",  s=>{ s.color="#ffffff"; s.fillType="solid"; s.o1={on:true,color:"#000000",width:5}; s.o2={on:true,color:"#ffffff",width:12}; s.o3={...s.o3,on:false}; s.shadow={on:true,color:"#000000",blur:4,dx:3,dy:3}; s.glow={...s.glow,on:false}; s.extrude={...s.extrude,on:false}; s.plate={...s.plate,on:false}; }],
+  ["黒文字白フチ",  s=>{ s.color="#222222"; s.fillType="solid"; s.o1={on:true,color:"#ffffff",width:8}; s.o2={...s.o2,on:false}; s.o3={...s.o3,on:false}; s.shadow={...s.shadow,on:false}; s.glow={...s.glow,on:false}; s.extrude={...s.extrude,on:false}; s.plate={...s.plate,on:false}; }],
+  ["二重フチ",      s=>{ s.color="#ffffff"; s.fillType="solid"; s.o1={on:true,color:"#ff4d79",width:6}; s.o2={on:true,color:"#ffffff",width:14}; s.o3={on:true,color:"#ff4d79",width:20}; s.shadow={...s.shadow,on:false}; s.glow={...s.glow,on:false}; s.extrude={...s.extrude,on:false}; s.plate={...s.plate,on:false}; }],
+  ["ネオン",        s=>{ s.color="#ffffff"; s.fillType="solid"; s.o1={on:true,color:"#00e5ff",width:4}; s.o2={...s.o2,on:false}; s.o3={...s.o3,on:false}; s.glow={on:true,color:"#00e5ff",blur:18}; s.shadow={...s.shadow,on:false}; s.extrude={...s.extrude,on:false}; s.plate={...s.plate,on:false}; }],
+  ["3D立体",        s=>{ s.color="#ffd93d"; s.fillType="solid"; s.o1={on:true,color:"#5b3a00",width:4}; s.o2={...s.o2,on:false}; s.o3={...s.o3,on:false}; s.extrude={on:true,color:"#8a5a00",depth:6,angle:60}; s.shadow={on:true,color:"#000000",blur:6,dx:4,dy:5}; s.glow={...s.glow,on:false}; s.plate={...s.plate,on:false}; }],
+  ["虹グラデ",      s=>{ s.fillType="gradient"; s.grad1="#ff5b8d"; s.grad2="#4dc3ff"; s.gradAngle=90; s.o1={on:true,color:"#ffffff",width:6}; s.o2={on:true,color:"#333333",width:10}; s.o3={...s.o3,on:false}; s.shadow={...s.shadow,on:false}; s.glow={...s.glow,on:false}; s.extrude={...s.extrude,on:false}; s.plate={...s.plate,on:false}; }],
+  ["金ゴールド",    s=>{ s.fillType="gradient"; s.grad1="#fff2b0"; s.grad2="#d99a00"; s.gradAngle=90; s.o1={on:true,color:"#6b4a00",width:5}; s.o2={...s.o2,on:false}; s.o3={...s.o3,on:false}; s.shadow={on:true,color:"#000000",blur:5,dx:2,dy:3}; s.glow={...s.glow,on:false}; s.extrude={...s.extrude,on:false}; s.plate={...s.plate,on:false}; }],
+  ["パステル",      s=>{ s.color="#ff9ec4"; s.fillType="solid"; s.o1={on:true,color:"#ffffff",width:8}; s.o2={on:true,color:"#ffd1e3",width:14}; s.o3={...s.o3,on:false}; s.shadow={on:true,color:"#c98aa8",blur:5,dx:2,dy:3}; s.glow={...s.glow,on:false}; s.extrude={...s.extrude,on:false}; s.plate={...s.plate,on:false}; }],
+  ["ステッカー風",  s=>{ s.color="#ff5b5b"; s.fillType="solid"; s.o1={on:true,color:"#ffffff",width:10}; s.o2={on:true,color:"#333333",width:14}; s.o3={...s.o3,on:false}; s.shadow={on:true,color:"#000000",blur:3,dx:3,dy:4}; s.glow={...s.glow,on:false}; s.extrude={...s.extrude,on:false}; s.plate={...s.plate,on:false}; }],
+  ["プレート白",    s=>{ s.color="#333333"; s.fillType="solid"; s.o1={...s.o1,on:false}; s.o2={...s.o2,on:false}; s.o3={...s.o3,on:false}; s.plate={on:true,color:"#ffffff",alpha:.85,radius:14}; s.shadow={...s.shadow,on:false}; s.glow={...s.glow,on:false}; s.extrude={...s.extrude,on:false}; }],
+  ["レトロ",        s=>{ s.color="#fff3d6"; s.fillType="solid"; s.o1={on:true,color:"#7a4a2b",width:5}; s.o2={...s.o2,on:false}; s.o3={...s.o3,on:false}; s.extrude={on:true,color:"#b0764d",depth:4,angle:45}; s.shadow={...s.shadow,on:false}; s.glow={...s.glow,on:false}; s.plate={...s.plate,on:false}; }],
+  ["シンプル黒",    s=>{ s.color="#222222"; s.fillType="solid"; s.o1={...s.o1,on:false}; s.o2={...s.o2,on:false}; s.o3={...s.o3,on:false}; s.shadow={...s.shadow,on:false}; s.glow={...s.glow,on:false}; s.extrude={...s.extrude,on:false}; s.plate={...s.plate,on:false}; }],
+];
+
+/* ================= 状態 ================= */
+const state = {
+  items: [],                 // {name, img, pos, styleOverride}
+  texts: {},                 // texts[langKey][index] = string
+  style: defaultStyle(),
+  langFonts: {},             // langKey -> font（空=共通）
+  customFonts: [],           // {name}
+  cur: 0,
+  lang: "ja",
+};
+LANGS.forEach(l=>{ state.texts[l.key]=[]; });
+
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d");
+let SEG = null;
+try{ SEG = new Intl.Segmenter(undefined, {granularity:"word"}); }catch(e){}
+
+/* ================= ユーティリティ ================= */
+function toast(msg, ms=2600){
+  const t=$("toast"); t.textContent=msg; t.style.display="block";
+  clearTimeout(t._tm); t._tm=setTimeout(()=>t.style.display="none", ms);
+}
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+function hexToRgba(hex, a){
+  const n=parseInt(hex.slice(1),16);
+  return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;
+}
+function naturalSort(a,b){
+  return a.localeCompare(b, undefined, {numeric:true, sensitivity:"base"});
+}
+function effStyle(item){ return (item && item.styleOverride) ? item.styleOverride : state.style; }
+function effFont(item, langKey){
+  const st = effStyle(item);
+  if(item && item.styleOverride) return st.font;
+  return state.langFonts[langKey] || st.font;
+}
+function getText(langKey, i){
+  if(langKey==="none") return "";
+  return (state.texts[langKey] && state.texts[langKey][i]) || "";
+}
+
+/* ================= テキスト折り返し・自動縮小 ================= */
+function segments(text){
+  if(SEG) return Array.from(SEG.segment(text), s=>s.segment);
+  return text.split("");
+}
+function wrapAll(c2d, text, maxW){
+  const out=[];
+  for(const para of String(text).split(/\n/)){
+    if(para===""){ out.push(""); continue; }
+    let cur="";
+    for(const t of segments(para)){
+      const test=cur+t;
+      if(!cur || c2d.measureText(test.trimEnd()).width<=maxW) cur=test;
+      else { out.push(cur.trimEnd()); cur=t.replace(/^\s+/,""); }
+    }
+    if(cur!=="") out.push(cur.trimEnd());
+  }
+  return out.length?out:[""];
+}
+function fontStr(size, st, fontFam){
+  const fam = fontFam || st.font;
+  return `${st.italic?"italic ":""}${st.bold?"bold ":""}${size}px ${fam}, sans-serif`;
+}
+function fitText(c2d, text, st, fontFam, boxW, boxH, baseSize){
+  if(c2d.letterSpacing!==undefined) c2d.letterSpacing=(st.letterSpacing||0)+"px";
+  let best=null;
+  for(let size=Math.max(baseSize,8); size>=8; size--){
+    c2d.font = fontStr(size, st, fontFam);
+    const lines = wrapAll(c2d, text, boxW);
+    const lineH = size*(st.lineHeight||1.15);
+    const totalH = lines.length*lineH;
+    const maxW = Math.max(...lines.map(l=>c2d.measureText(l).width));
+    best = {size, lines, lineH, totalH, maxW};
+    if(maxW<=boxW && totalH<=boxH) return best;
+  }
+  return best;
+}
+
+/* ================= 描画 ================= */
+function roundRect(c2d,x,y,w,h,r){
+  r=Math.min(r,w/2,h/2);
+  c2d.beginPath();
+  c2d.moveTo(x+r,y);
+  c2d.arcTo(x+w,y,x+w,y+h,r); c2d.arcTo(x+w,y+h,x,y+h,r);
+  c2d.arcTo(x,y+h,x,y,r); c2d.arcTo(x,y,x+w,y,r);
+  c2d.closePath();
+}
+function drawTextBlock(c2d, text, pos, st, fontFam){
+  if(!text) return;
+  c2d.save();
+  c2d.textAlign="center"; c2d.textBaseline="middle"; c2d.lineJoin="round"; c2d.miterLimit=2;
+  if(c2d.letterSpacing!==undefined) c2d.letterSpacing=(st.letterSpacing||0)+"px";
+  const base = Math.round(st.baseSize*(pos.scale||1));
+  const fit = fitText(c2d, text, st, fontFam, pos.boxW, pos.boxH, base);
+  const {size, lines, lineH, totalH, maxW} = fit;
+  c2d.translate(pos.x, pos.y);
+  c2d.rotate((pos.angle||0)*Math.PI/180);
+  c2d.font = fontStr(size, st, fontFam);
+
+  // 背景プレート
+  if(st.plate.on){
+    const padX=size*0.35, padY=size*0.25;
+    c2d.save();
+    c2d.fillStyle = hexToRgba(st.plate.color, st.plate.alpha);
+    roundRect(c2d, -maxW/2-padX, -totalH/2-padY, maxW+padX*2, totalH+padY*2, st.plate.radius);
+    c2d.fill();
+    c2d.restore();
+  }
+  const y0 = -totalH/2 + lineH/2;
+  const eachLine = fn => lines.forEach((ln,i)=>{ if(ln) fn(ln, y0+i*lineH); });
+  const widest = st.o3.on?st.o3.width : st.o2.on?st.o2.width : st.o1.on?st.o1.width : 0;
+
+  // 影（文字のシルエットに対して）
+  if(st.shadow.on){
+    c2d.save();
+    c2d.shadowColor=st.shadow.color; c2d.shadowBlur=st.shadow.blur;
+    c2d.shadowOffsetX=st.shadow.dx; c2d.shadowOffsetY=st.shadow.dy;
+    if(widest>0){ c2d.strokeStyle=st.shadow.color; c2d.lineWidth=widest*2; eachLine((l,y)=>c2d.strokeText(l,0,y)); }
+    else { c2d.fillStyle=st.shadow.color; eachLine((l,y)=>c2d.fillText(l,0,y)); }
+    c2d.restore();
+  }
+  // グロー
+  if(st.glow.on){
+    c2d.save();
+    c2d.shadowColor=st.glow.color; c2d.shadowBlur=st.glow.blur;
+    c2d.strokeStyle=st.glow.color; c2d.lineWidth=Math.max(widest*2,2);
+    for(let k=0;k<3;k++) eachLine((l,y)=>c2d.strokeText(l,0,y));
+    c2d.restore();
+  }
+  // 立体押し出し
+  if(st.extrude.on){
+    const rad=st.extrude.angle*Math.PI/180;
+    for(let d=st.extrude.depth; d>=1; d--){
+      const ox=Math.cos(rad)*d, oy=Math.sin(rad)*d;
+      if(widest>0){ c2d.strokeStyle=st.extrude.color; c2d.lineWidth=widest*2; eachLine((l,y)=>c2d.strokeText(l,ox,y+oy)); }
+      c2d.fillStyle=st.extrude.color; eachLine((l,y)=>c2d.fillText(l,ox,y+oy));
+    }
+  }
+  // 縁取り 外側→内側
+  for(const o of [st.o3, st.o2, st.o1]){
+    if(!o.on) continue;
+    c2d.strokeStyle=o.color; c2d.lineWidth=o.width*2;
+    eachLine((l,y)=>c2d.strokeText(l,0,y));
+  }
+  // 本体塗り
+  if(st.fillType==="gradient"){
+    const rad=(st.gradAngle||0)*Math.PI/180;
+    const r=Math.max(maxW,totalH)/2;
+    const gx=Math.cos(rad)*r, gy=Math.sin(rad)*r;
+    const g=c2d.createLinearGradient(-gx,-gy,gx,gy);
+    g.addColorStop(0,st.grad1); g.addColorStop(1,st.grad2);
+    c2d.fillStyle=g;
+  } else c2d.fillStyle=st.color;
+  eachLine((l,y)=>c2d.fillText(l,0,y));
+  c2d.restore();
+  return fit;
+}
+
+function renderSticker(i, langKey, opt={}){
+  const {withText=true, guide=false, margin=10} = opt;
+  const c=document.createElement("canvas"); c.width=370; c.height=320;
+  const g=c.getContext("2d");
+  g.imageSmoothingQuality="high";
+  const item=state.items[i];
+  if(!item) return c;
+  // 画像を余白付きで contain 配置
+  const availW=370-margin*2, availH=320-margin*2;
+  const s=Math.min(availW/item.img.width, availH/item.img.height);
+  const dw=item.img.width*s, dh=item.img.height*s;
+  g.drawImage(item.img, (370-dw)/2, (320-dh)/2, dw, dh);
+  // テキスト
+  if(withText && langKey!=="none"){
+    const txt=getText(langKey,i);
+    if(txt) drawTextBlock(g, txt, item.pos, effStyle(item), effFont(item,langKey));
+  }
+  if(guide){
+    const p=item.pos;
+    g.save();
+    g.translate(p.x,p.y); g.rotate((p.angle||0)*Math.PI/180);
+    g.strokeStyle="rgba(6,199,85,.9)"; g.setLineDash([6,4]); g.lineWidth=1.5;
+    g.strokeRect(-p.boxW/2,-p.boxH/2,p.boxW,p.boxH);
+    g.setLineDash([]);
+    g.beginPath(); g.moveTo(-8,0); g.lineTo(8,0); g.moveTo(0,-8); g.lineTo(0,8); g.stroke();
+    g.restore();
+  }
+  return c;
+}
+function scaleInto(src, w, h){
+  const c=document.createElement("canvas"); c.width=w; c.height=h;
+  const g=c.getContext("2d"); g.imageSmoothingQuality="high";
+  const s=Math.min(w/src.width, h/src.height);
+  const dw=src.width*s, dh=src.height*s;
+  g.drawImage(src,(w-dw)/2,(h-dh)/2,dw,dh);
+  return c;
+}
+
+/* ================= 画面更新 ================= */
+let thumbTimer=null;
+function refreshEditor(){
+  const item=state.items[state.cur];
+  ctx.clearRect(0,0,370,320);
+  if(item){
+    const c=renderSticker(state.cur, state.lang, {guide:$("chkGuide").checked});
+    ctx.drawImage(c,0,0);
+    $("imgName").textContent=`${state.cur+1} / ${state.items.length}：${item.name}`;
+  } else {
+    $("imgName").textContent="画像を読み込んでください";
+  }
+  scheduleThumbs();
+}
+function scheduleThumbs(){
+  clearTimeout(thumbTimer);
+  thumbTimer=setTimeout(refreshThumbs, 250);
+}
+function refreshThumbs(){
+  state.items.forEach((item,i)=>{
+    if(!item._tcv) return;
+    const g=item._tcv.getContext("2d");
+    g.clearRect(0,0,item._tcv.width,item._tcv.height);
+    const c=renderSticker(i, state.lang);
+    g.drawImage(c,0,0,item._tcv.width,item._tcv.height);
+    const miss = state.lang!=="none" && !getText(state.lang,i);
+    item._missEl.style.display = miss ? "block" : "none";
+  });
+  updateLangCounts();
+}
+function rebuildGrid(){
+  const grid=$("grid"); grid.innerHTML="";
+  state.items.forEach((item,i)=>{
+    const d=document.createElement("div");
+    d.className="thumb"+(i===state.cur?" sel":"");
+    const c=document.createElement("canvas"); c.width=148; c.height=128;
+    const no=document.createElement("span"); no.className="no"; no.textContent=i+1;
+    const miss=document.createElement("span"); miss.className="miss"; miss.textContent="文字なし"; miss.style.display="none";
+    d.append(c,no,miss);
+    d.onclick=()=>{ selectImage(i); };
+    grid.appendChild(d);
+    item._tcv=c; item._missEl=miss; item._thumbEl=d;
+  });
+  $("imgCount").textContent=state.items.length+"枚";
+  refreshThumbs();
+}
+function selectImage(i){
+  state.cur=clamp(i,0,Math.max(0,state.items.length-1));
+  state.items.forEach((it,k)=>{ if(it._thumbEl) it._thumbEl.classList.toggle("sel",k===state.cur); });
+  const item=state.items[state.cur];
+  if(item){
+    $("textInput").value=getText(state.lang,state.cur);
+    syncPosUI(); syncOverrideUI(); styleToUI();
+    if(item._thumbEl) item._thumbEl.scrollIntoView({block:"nearest"});
+  }
+  refreshEditor();
+}
+function updateLangCounts(){
+  LANGS.forEach(l=>{
+    const el=document.getElementById("cnt_"+l.key);
+    if(!el) return;
+    if(l.key==="none"){ el.textContent=""; return; }
+    const n=(state.texts[l.key]||[]).filter(t=>t).length;
+    el.textContent=n?`${n}`:"";
+  });
+}
+function buildLangBar(){
+  const bar=$("langbar"); bar.innerHTML="";
+  LANGS.forEach(l=>{
+    const b=document.createElement("div");
+    b.className="langtab"+(state.lang===l.key?" active":"");
+    b.innerHTML=`${l.label}<span class="cnt" id="cnt_${l.key}"></span>`;
+    b.onclick=async ()=>{
+      state.lang=l.key;
+      document.querySelectorAll(".langtab").forEach(x=>x.classList.remove("active"));
+      b.classList.add("active");
+      $("textInput").value=getText(state.lang,state.cur);
+      $("textInput").disabled = l.key==="none";
+      syncLangFontUI(); updateTransUI();
+      refreshEditor(); refreshThumbs();
+      // タブ切替時の自動翻訳（空欄のみ）
+      if($("chkAutoTrans").checked && canTranslateTo(l.key)){
+        try{ await translateLangEmpty(l.key, true); }catch(err){ /* 接続エラーはtranslateLangEmpty内でトースト表示済み */ }
+      }
+    };
+    bar.appendChild(b);
+  });
+  const tip=document.createElement("span");
+  tip.className="small"; tip.style.marginLeft="8px";
+  tip.textContent="※位置は全言語共通。テキストは言語ごと。";
+  bar.appendChild(tip);
+}
+
+/* ================= 自動翻訳（Google翻訳） ================= */
+state.transCache = {};
+function canTranslateTo(langKey){
+  const l=LANGS.find(x=>x.key===langKey);
+  return !!(l && l.gt && langKey!=="ja");
+}
+function updateTransUI(){
+  const ok=canTranslateTo(state.lang);
+  $("btnTransOne").disabled=!ok;
+  $("btnTransLang").disabled=!ok;
+  $("btnTransOne").style.opacity=ok?"1":".45";
+  $("btnTransLang").style.opacity=ok?"1":".45";
+}
+function setTransStatus(msg){ $("transStatus").textContent=msg||""; }
+// 1文を目的言語へ翻訳（改行は保持。キャッシュあり）
+async function gtTranslate(text, gtCode){
+  text=String(text);
+  if(!text.trim()) return text;
+  const ck=gtCode+" "+text;
+  if(state.transCache[ck]!=null) return state.transCache[ck];
+  const url="https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl="
+    +encodeURIComponent(gtCode)+"&dt=t&q="+encodeURIComponent(text);
+  let res;
+  try{ res=await fetch(url); }
+  catch(e){ const err=new Error("翻訳サーバーに接続できません。①「起動.bat」で開いているか（index.htmlの直接ダブルクリックでは翻訳できません）②インターネット接続、を確認してください"); err.conn=true; throw err; }
+  if(!res.ok) throw new Error("翻訳サーバー応答エラー ("+res.status+")");
+  const data=await res.json();
+  let out="";
+  if(data && data[0]) for(const seg of data[0]) if(seg && seg[0]) out+=seg[0];
+  out=out || text;
+  state.transCache[ck]=out;
+  return out;
+}
+// 現在画像・現在言語を日本語原文から翻訳（上書き）
+async function translateCurrent(){
+  const lk=state.lang;
+  if(!canTranslateTo(lk)){ toast("この言語には自動翻訳できません"); return; }
+  const src=getText("ja",state.cur);
+  if(!src.trim()){ toast("元になる日本語が空です。先に日本語を入力してください"); return; }
+  const l=LANGS.find(x=>x.key===lk);
+  try{
+    setTransStatus("翻訳中…");
+    const out=await gtTranslate(src, l.gt);
+    state.texts[lk][state.cur]=out;
+    $("textInput").value=out;
+    refreshEditor(); refreshThumbs(); saveLocal();
+    setTransStatus("翻訳しました");
+    setTimeout(()=>setTransStatus(""),1500);
+  }catch(err){ setTransStatus(""); toast("翻訳に失敗: "+err.message); }
+}
+// 指定言語の空欄セルを日本語からまとめて翻訳
+async function translateLangEmpty(lk, quiet){
+  if(!canTranslateTo(lk)) return 0;
+  const l=LANGS.find(x=>x.key===lk);
+  const targets=[];
+  for(let i=0;i<state.items.length;i++){
+    const src=getText("ja",i);
+    if(src.trim() && !getText(lk,i).trim()) targets.push(i);
+  }
+  if(!targets.length){ if(!quiet) toast(l.label+"：翻訳が必要な空欄はありません"); return 0; }
+  let done=0, fail=0;
+  for(const i of targets){
+    try{
+      setTransStatus(`${l.label} 翻訳中… ${done+1}/${targets.length}`);
+      state.texts[lk][i]=await gtTranslate(getText("ja",i), l.gt);
+      done++;
+      if(i===state.cur && state.lang===lk) $("textInput").value=getText(lk,i);
+    }catch(err){
+      fail++;
+      // 接続不可なら以降も全滅するので中断してはっきり知らせる
+      if(err.conn){ refreshEditor(); saveLocal(); setTransStatus(""); toast(err.message, 6000); throw err; }
+    }
+    refreshThumbs();
+  }
+  refreshEditor(); saveLocal();
+  setTransStatus("");
+  if(!quiet||done) toast(`${l.label}：${done}件を翻訳${fail?`（${fail}件失敗）`:""}しました`);
+  return done;
+}
+// 全言語の空欄をまとめて翻訳
+async function translateAll(){
+  if(!state.items.length){ toast("先に画像を読み込んでください"); return; }
+  const hasJa=state.items.some((_,i)=>getText("ja",i).trim());
+  if(!hasJa){ toast("先に日本語のテキストを入力してください"); return; }
+  const langs=LANGS.filter(l=>canTranslateTo(l.key));
+  let total=0;
+  $("btnTransAll").disabled=true; $("btnTransLang").disabled=true; $("btnTransOne").disabled=true;
+  try{
+    for(const l of langs) total+=await translateLangEmpty(l.key, true);
+    toast(`自動翻訳が完了しました（合計 ${total}件）`);
+  }catch(err){ toast("翻訳に失敗: "+err.message); }
+  $("btnTransAll").disabled=false; $("btnTransLang").disabled=false; $("btnTransOne").disabled=false;
+}
+$("btnTransOne").onclick=translateCurrent;
+$("btnTransLang").onclick=()=>{
+  if(!canTranslateTo(state.lang)){ toast("日本語タブ以外を選んでから実行してください"); return; }
+  translateLangEmpty(state.lang, false);
+};
+$("btnTransAll").onclick=translateAll;
+$("chkAutoTrans").addEventListener("change",()=>{
+  if($("chkAutoTrans").checked) toast("タブ切替時に空欄を自動翻訳します（文字だけGoogle翻訳に送信されます）");
+});
+
+/* ================= 位置UI ================= */
+function syncPosUI(){
+  const p=(state.items[state.cur]||{}).pos||defaultPos();
+  $("posW").value=p.boxW; $("posH").value=p.boxH; $("posA").value=p.angle; $("posS").value=Math.round(p.scale*100);
+  $("posWv").textContent=p.boxW; $("posHv").textContent=p.boxH; $("posAv").textContent=p.angle+"°"; $("posSv").textContent=Math.round(p.scale*100)+"%";
+}
+["posW","posH","posA","posS"].forEach(id=>{
+  $(id).addEventListener("input",()=>{
+    const item=state.items[state.cur]; if(!item) return;
+    item.pos.boxW=+$("posW").value; item.pos.boxH=+$("posH").value;
+    item.pos.angle=+$("posA").value; item.pos.scale=+$("posS").value/100;
+    syncPosUI(); refreshEditor(); saveLocal();
+  });
+});
+$("btnCopyPos").onclick=()=>{
+  const item=state.items[state.cur]; if(!item) return;
+  state.items.forEach(it=>{ it.pos={...item.pos}; });
+  toast("この位置を全"+state.items.length+"枚にコピーしました");
+  refreshEditor(); saveLocal();
+};
+$("btnResetPos").onclick=()=>{
+  const item=state.items[state.cur]; if(!item) return;
+  item.pos=defaultPos(); syncPosUI(); refreshEditor(); saveLocal();
+};
+
+/* ドラッグで移動 */
+let dragging=false;
+function evPos(e){
+  const r=cv.getBoundingClientRect();
+  return { x:(e.clientX-r.left)*370/r.width, y:(e.clientY-r.top)*320/r.height };
+}
+function dragMove(e){
+  if(!dragging) return;
+  const item=state.items[state.cur]; if(!item) return;
+  const p=evPos(e);
+  item.pos.x=clamp(Math.round(p.x),0,370);
+  item.pos.y=clamp(Math.round(p.y),0,320);
+  refreshEditor();
+  e.preventDefault();
+}
+cv.addEventListener("pointerdown",e=>{ dragging=true; cv.setPointerCapture(e.pointerId); dragMove(e); });
+cv.addEventListener("pointermove",dragMove);
+cv.addEventListener("pointerup",()=>{ dragging=false; saveLocal(); });
+document.addEventListener("keydown",e=>{
+  if(["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)) return;
+  const item=state.items[state.cur]; if(!item) return;
+  const st=e.shiftKey?10:1; let used=true;
+  if(e.key==="ArrowLeft") item.pos.x-=st;
+  else if(e.key==="ArrowRight") item.pos.x+=st;
+  else if(e.key==="ArrowUp") item.pos.y-=st;
+  else if(e.key==="ArrowDown") item.pos.y+=st;
+  else used=false;
+  if(used){
+    item.pos.x=clamp(item.pos.x,0,370); item.pos.y=clamp(item.pos.y,0,320);
+    e.preventDefault(); refreshEditor(); saveLocal();
+  }
+});
+
+/* ================= テキスト入力 ================= */
+$("textInput").addEventListener("input",()=>{
+  if(state.lang==="none") return;
+  state.texts[state.lang][state.cur]=$("textInput").value;
+  refreshEditor(); saveLocal();
+});
+$("btnPrev").onclick=()=>selectImage(state.cur-1);
+$("btnNext").onclick=()=>selectImage(state.cur+1);
+$("chkGuide").onchange=()=>refreshEditor();
+
+/* ================= 画像読み込み ================= */
+$("btnLoadImg").onclick=()=>$("fileImg").click();
+$("fileImg").addEventListener("change",e=>{ addFiles([...e.target.files]); e.target.value=""; });
+async function addFiles(files){
+  files=files.filter(f=>/image\//.test(f.type)).sort((a,b)=>naturalSort(a.name,b.name)).slice(0,40);
+  if(!files.length) return;
+  const saved=loadLocalRaw();
+  state.items=[];
+  for(const f of files){
+    const url=URL.createObjectURL(f);
+    const img=await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src=url; });
+    const item={name:f.name, img, pos:defaultPos(), styleOverride:null};
+    // 保存済みの位置を復元（ファイル名で照合）
+    if(saved && saved.items){
+      const hit=saved.items.find(x=>x.name===f.name);
+      if(hit){ item.pos={...defaultPos(), ...hit.pos}; item.styleOverride=hit.styleOverride||null; }
+    }
+    state.items.push(item);
+  }
+  state.cur=0;
+  rebuildGrid(); selectImage(0);
+  toast(state.items.length+"枚読み込みました");
+  saveLocal();
+}
+
+/* ================= CSV / Excel ================= */
+$("btnLoadCsv").onclick=()=>$("fileCsv").click();
+$("fileCsv").addEventListener("change",async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    let rows;
+    if(/\.csv$/i.test(f.name)) rows=parseCsv(await decodeText(f));
+    else {
+      if(typeof XLSX==="undefined") throw new Error("Excel読み込みライブラリ(lib/xlsx.full.min.js)が見つかりません");
+      const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
+      rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""});
+    }
+    importRows(rows);
+  }catch(err){ alert("読み込みに失敗しました: "+err.message); }
+  e.target.value="";
+});
+async function decodeText(f){
+  const buf=await f.arrayBuffer();
+  let t=new TextDecoder("utf-8",{fatal:false}).decode(buf);
+  if(t.includes("�")){
+    try{ t=new TextDecoder("shift_jis").decode(buf); }catch(e){}
+  }
+  return t.replace(/^﻿/,"");
+}
+function parseCsv(text){
+  const rows=[]; let row=[], cur="", inQ=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(inQ){
+      if(ch==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else inQ=false; }
+      else cur+=ch;
+    } else {
+      if(ch==='"') inQ=true;
+      else if(ch===","){ row.push(cur); cur=""; }
+      else if(ch==="\n"||ch==="\r"){ if(ch==="\r"&&text[i+1]==="\n")i++; row.push(cur); rows.push(row); row=[]; cur=""; }
+      else cur+=ch;
+    }
+  }
+  if(cur!==""||row.length){ row.push(cur); rows.push(row); }
+  return rows.filter(r=>r.some(c=>String(c).trim()!==""));
+}
+function importRows(rows){
+  if(!rows.length){ alert("データが空です"); return; }
+  const header=rows[0].map(c=>String(c).toLowerCase().trim());
+  // 列 → 言語のマッピング
+  const colLang={}; let noCol=-1, fileCol=-1;
+  header.forEach((h,ci)=>{
+    if(/^(番号|no\.?|番)$/.test(h)) noCol=ci;
+    else if(/(ファイル|filename|file)/.test(h)) fileCol=ci;
+    else for(const l of LANGS){
+      if(l.csvKeys.some(k=>h.includes(k))){ colLang[ci]=l.key; break; }
+    }
+  });
+  if(!Object.keys(colLang).length){
+    alert("言語の列が見つかりません。ヘッダー行（1行目）に「日本語」「繁体字」「タイ語」「英語」「インドネシア語」「広東語」などの列名を入れてください。\n（「テンプレCSV」ボタンで見本を出力できます）");
+    return;
+  }
+  let count=0;
+  rows.slice(1).forEach((r,ri)=>{
+    // 行 → 画像番号の決定
+    let idx=ri;
+    if(noCol>=0 && String(r[noCol]).trim()!=="" && !isNaN(+r[noCol])) idx=(+r[noCol])-1;
+    else if(fileCol>=0 && r[fileCol]){
+      const hit=state.items.findIndex(it=>it.name===String(r[fileCol]).trim());
+      if(hit>=0) idx=hit;
+    }
+    if(idx<0||idx>=200) return;
+    for(const [ci,lk] of Object.entries(colLang)){
+      const v=String(r[ci]??"").replace(/\\n/g,"\n").trim();
+      if(v!==""){ state.texts[lk][idx]=v; count++; }
+    }
+  });
+  const langsFound=[...new Set(Object.values(colLang))].map(k=>LANGS.find(l=>l.key===k).label).join("・");
+  toast(`${langsFound} のテキストを ${count}件 読み込みました`);
+  $("textInput").value=getText(state.lang,state.cur);
+  refreshEditor(); refreshThumbs(); saveLocal();
+}
+$("btnTpl").onclick=()=>{
+  const head=["番号","日本語","繁体字（台湾）","タイ語","英語","インドネシア語","広東語（香港）"];
+  const sample=[
+    ["1","おはよう","早安","อรุณสวัสดิ์","Good morning","Selamat pagi","早晨"],
+    ["2","ありがとう","謝謝","ขอบคุณ","Thank you","Terima kasih","唔該"],
+    ["3","だいすき！","最喜歡你！","ชอบมากเลย!","Love it!","Suka banget!","好鍾意你！"],
+  ];
+  for(let i=4;i<=40;i++) sample.push([String(i),"","","","","",""]);
+  const csv=[head,...sample].map(r=>r.map(c=>/[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c).join(",")).join("\r\n");
+  downloadBlob(new Blob(["﻿"+csv],{type:"text/csv"}),"スタンプ翻訳テンプレート.csv");
+};
+
+/* ================= スタイルUI ================= */
+function fontOptions(){
+  return FONTS.map(([v,l])=>`<option value='${v.replace(/'/g,"&#39;")}'>${l}</option>`).join("")
+    + state.customFonts.map(f=>`<option value='"${f.name}"'>★ ${f.name}</option>`).join("");
+}
+function buildFontSel(){
+  $("fontSel").innerHTML=fontOptions();
+  $("langFontSel").innerHTML=`<option value="">（共通フォントを使用）</option>`+fontOptions();
+  $("fontSel").value=state.style.font;
+  syncLangFontUI();
+}
+function syncLangFontUI(){
+  $("langFontSel").value=state.langFonts[state.lang]||"";
+}
+$("langFontSel").addEventListener("change",()=>{
+  const v=$("langFontSel").value;
+  if(v) state.langFonts[state.lang]=v; else delete state.langFonts[state.lang];
+  refreshEditor(); saveLocal();
+});
+$("btnFontUp").onclick=()=>$("fileFont").click();
+$("fileFont").addEventListener("change",async e=>{
+  for(const f of e.target.files){
+    const name=f.name.replace(/\.(ttf|otf|woff2?)$/i,"");
+    try{
+      const ff=new FontFace(name, await f.arrayBuffer());
+      await ff.load(); document.fonts.add(ff);
+      if(!state.customFonts.some(x=>x.name===name)) state.customFonts.push({name});
+    }catch(err){ alert(f.name+" の読み込みに失敗: "+err.message); }
+  }
+  buildFontSel(); refreshEditor();
+  toast("フォントを追加しました（★印）※ページを開き直したら再度追加してください");
+  e.target.value="";
+});
+
+function curStyle(){ // 編集対象のスタイル（個別ON中はその画像のコピー）
+  const item=state.items[state.cur];
+  return (item && item.styleOverride) ? item.styleOverride : state.style;
+}
+function styleToUI(){
+  const s=curStyle();
+  $("fontSel").value=s.font;
+  $("fBold").checked=s.bold; $("fItalic").checked=s.italic;
+  $("fSize").value=s.baseSize; $("fSizeV").textContent=s.baseSize;
+  $("fLineH").value=Math.round(s.lineHeight*100); $("fLineHv").textContent=s.lineHeight.toFixed(2);
+  $("fLs").value=s.letterSpacing; $("fLsV").textContent=s.letterSpacing;
+  document.querySelector(`input[name=fillType][value=${s.fillType}]`).checked=true;
+  $("cFill").value=s.color; $("cGrad1").value=s.grad1; $("cGrad2").value=s.grad2;
+  $("gradA").value=s.gradAngle; $("gradAv").textContent=s.gradAngle+"°";
+  $("o1on").checked=s.o1.on; $("o1c").value=s.o1.color; $("o1w").value=s.o1.width; $("o1wv").textContent=s.o1.width;
+  $("o2on").checked=s.o2.on; $("o2c").value=s.o2.color; $("o2w").value=s.o2.width; $("o2wv").textContent=s.o2.width;
+  $("o3on").checked=s.o3.on; $("o3c").value=s.o3.color; $("o3w").value=s.o3.width; $("o3wv").textContent=s.o3.width;
+  $("shOn").checked=s.shadow.on; $("shC").value=s.shadow.color; $("shB").value=s.shadow.blur; $("shX").value=s.shadow.dx; $("shY").value=s.shadow.dy;
+  $("glOn").checked=s.glow.on; $("glC").value=s.glow.color; $("glB").value=s.glow.blur;
+  $("exOn").checked=s.extrude.on; $("exC").value=s.extrude.color; $("exD").value=s.extrude.depth; $("exA").value=s.extrude.angle;
+  $("plOn").checked=s.plate.on; $("plC").value=s.plate.color; $("plA").value=Math.round(s.plate.alpha*100); $("plR").value=s.plate.radius;
+}
+function uiToStyle(){
+  const s=curStyle();
+  s.font=$("fontSel").value;
+  s.bold=$("fBold").checked; s.italic=$("fItalic").checked;
+  s.baseSize=+$("fSize").value; s.lineHeight=+$("fLineH").value/100; s.letterSpacing=+$("fLs").value;
+  s.fillType=document.querySelector("input[name=fillType]:checked").value;
+  s.color=$("cFill").value; s.grad1=$("cGrad1").value; s.grad2=$("cGrad2").value; s.gradAngle=+$("gradA").value;
+  s.o1={on:$("o1on").checked,color:$("o1c").value,width:+$("o1w").value};
+  s.o2={on:$("o2on").checked,color:$("o2c").value,width:+$("o2w").value};
+  s.o3={on:$("o3on").checked,color:$("o3c").value,width:+$("o3w").value};
+  s.shadow={on:$("shOn").checked,color:$("shC").value,blur:+$("shB").value,dx:+$("shX").value,dy:+$("shY").value};
+  s.glow={on:$("glOn").checked,color:$("glC").value,blur:+$("glB").value};
+  s.extrude={on:$("exOn").checked,color:$("exC").value,depth:+$("exD").value,angle:+$("exA").value};
+  s.plate={on:$("plOn").checked,color:$("plC").value,alpha:+$("plA").value/100,radius:+$("plR").value};
+  $("fSizeV").textContent=s.baseSize; $("fLineHv").textContent=s.lineHeight.toFixed(2);
+  $("fLsV").textContent=s.letterSpacing; $("gradAv").textContent=s.gradAngle+"°";
+  $("o1wv").textContent=s.o1.width; $("o2wv").textContent=s.o2.width; $("o3wv").textContent=s.o3.width;
+  refreshEditor(); saveLocal();
+}
+["fontSel","fBold","fItalic","fSize","fLineH","fLs","cFill","cGrad1","cGrad2","gradA",
+ "o1on","o1c","o1w","o2on","o2c","o2w","o3on","o3c","o3w",
+ "shOn","shC","shB","shX","shY","glOn","glC","glB","exOn","exC","exD","exA",
+ "plOn","plC","plA","plR"].forEach(id=>$(id).addEventListener("input",uiToStyle));
+document.querySelectorAll("input[name=fillType]").forEach(r=>r.addEventListener("change",uiToStyle));
+
+function buildPresets(){
+  const wrap=$("presets");
+  PRESETS.forEach(([name,fn])=>{
+    const b=document.createElement("button");
+    b.textContent=name;
+    b.onclick=()=>{ fn(curStyle()); styleToUI(); refreshEditor(); saveLocal(); toast("プリセット「"+name+"」を適用"); };
+    wrap.appendChild(b);
+  });
+}
+function syncOverrideUI(){
+  const item=state.items[state.cur];
+  $("chkOverride").checked=!!(item&&item.styleOverride);
+}
+$("chkOverride").addEventListener("change",()=>{
+  const item=state.items[state.cur]; if(!item){ $("chkOverride").checked=false; return; }
+  if($("chkOverride").checked) item.styleOverride=JSON.parse(JSON.stringify(state.style));
+  else item.styleOverride=null;
+  styleToUI(); refreshEditor(); saveLocal();
+});
+$("btnStyleAll").onclick=()=>{
+  const item=state.items[state.cur];
+  if(item&&item.styleOverride){ state.style=JSON.parse(JSON.stringify(item.styleOverride)); }
+  state.items.forEach(it=>it.styleOverride=null);
+  $("chkOverride").checked=false;
+  styleToUI(); refreshEditor(); refreshThumbs(); saveLocal();
+  toast("全画像を共通スタイルに統一しました");
+};
+
+/* ================= 書き出し ================= */
+$("btnExport").onclick=()=>{
+  if(!state.items.length){ alert("先に画像を読み込んでください"); return; }
+  if(typeof JSZip==="undefined"){ alert("ZIPライブラリ(lib/jszip.min.js)が見つかりません"); return; }
+  buildExportList();
+  $("expMain").max=state.items.length; $("expTab").max=state.items.length;
+  $("expLog").textContent="";
+  $("exportDlg").showModal();
+};
+$("expClose").onclick=()=>$("exportDlg").close();
+function buildExportList(){
+  const wrap=$("expLangList"); wrap.innerHTML="";
+  const counts=[8,16,24,32,40];
+  LANGS.forEach(l=>{
+    const filled = l.key==="none" ? state.items.length : (state.texts[l.key]||[]).filter(t=>t).length;
+    const checked = l.key==="none" ? true : filled>0;
+    // 既定個数：言語の既定と読み込み画像数の小さい方に一番近い選択肢
+    const target=Math.min(l.defCount, state.items.length||l.defCount);
+    const def=counts.reduce((a,b)=>Math.abs(b-target)<Math.abs(a-target)?b:a);
+    wrap.insertAdjacentHTML("beforeend",`
+      <label><input type="checkbox" class="expChk" value="${l.key}" ${checked?"checked":""}></label>
+      <span class="nm">${l.label} <span class="small">（テキスト ${l.key==="none"?"不要":filled+"件"}）</span></span>
+      <select class="expCnt" data-lang="${l.key}">
+        ${counts.map(n=>`<option value="${n}" ${n===def?"selected":""}>${n}個</option>`).join("")}
+      </select>`);
+  });
+}
+async function canvasBlob(c){ return new Promise(r=>c.toBlob(r,"image/png")); }
+function downloadBlob(blob,name){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },5000);
+}
+$("expRun").onclick=async ()=>{
+  const log=m=>{ $("expLog").textContent+=m+"\n"; $("expLog").scrollTop=1e9; };
+  const langs=[...document.querySelectorAll(".expChk:checked")].map(c=>c.value);
+  if(!langs.length){ alert("言語を選択してください"); return; }
+  const mainIdx=clamp((+$("expMain").value||1)-1,0,state.items.length-1);
+  const tabIdx=clamp((+$("expTab").value||1)-1,0,state.items.length-1);
+  const mtText=$("expMainText").checked;
+  const margin=clamp(+$("expMargin").value||0,0,40);
+  $("expRun").disabled=true;
+  try{
+    for(const lk of langs){
+      const l=LANGS.find(x=>x.key===lk);
+      const count=Math.min(+document.querySelector(`.expCnt[data-lang=${lk}]`).value, state.items.length);
+      if(count<1){ log(`⚠ ${l.label}：画像がないためスキップ`); continue; }
+      log(`▶ ${l.label}：${count}個で作成中…`);
+      const zip=new JSZip();
+      for(let i=0;i<count;i++){
+        const c=renderSticker(i,lk,{margin});
+        zip.file(String(i+1).padStart(2,"0")+".png", await canvasBlob(c));
+      }
+      const mainC=scaleInto(renderSticker(mainIdx,lk,{margin,withText:mtText}),240,240);
+      const tabC=scaleInto(renderSticker(tabIdx,lk,{margin,withText:mtText}),96,74);
+      zip.file("main.png",await canvasBlob(mainC));
+      zip.file("tab.png",await canvasBlob(tabC));
+      const blob=await zip.generateAsync({type:"blob"});
+      downloadBlob(blob,`LINEスタンプ_${l.label.replace(/[（）()\/\s]/g,"")}_${count}個.zip`);
+      log(`✅ ${l.label} 完了（${String(count).padStart(2,"0")}枚 + main.png + tab.png）`);
+      await new Promise(r=>setTimeout(r,500));
+    }
+    log("🎉 すべて完了！ブラウザのダウンロードフォルダをご確認ください。");
+  }catch(err){ log("❌ エラー: "+err.message); }
+  $("expRun").disabled=false;
+};
+
+/* ================= 保存・復元 ================= */
+const LS_KEY="line_stamp_maker_global_v1";
+let saveTimer=null;
+function saveLocal(){
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{
+    try{ localStorage.setItem(LS_KEY, JSON.stringify(projectData())); }catch(e){}
+  },400);
+}
+function loadLocalRaw(){
+  try{ return JSON.parse(localStorage.getItem(LS_KEY)||"null"); }catch(e){ return null; }
+}
+function projectData(){
+  return {
+    version:1,
+    style:state.style, langFonts:state.langFonts, texts:state.texts,
+    items:state.items.map(it=>({name:it.name,pos:it.pos,styleOverride:it.styleOverride})),
+  };
+}
+function applyProject(d){
+  if(!d) return;
+  if(d.style) state.style={...defaultStyle(),...d.style};
+  if(d.langFonts) state.langFonts=d.langFonts;
+  if(d.texts) LANGS.forEach(l=>{ if(d.texts[l.key]) state.texts[l.key]=d.texts[l.key]; });
+  if(d.items && state.items.length){
+    d.items.forEach((sv,i)=>{
+      const it=state.items.find(x=>x.name===sv.name) || state.items[i];
+      if(it){ it.pos={...defaultPos(),...sv.pos}; it.styleOverride=sv.styleOverride||null; }
+    });
+  }
+}
+$("btnSave").onclick=()=>{
+  downloadBlob(new Blob([JSON.stringify(projectData(),null,1)],{type:"application/json"}),"スタンププロジェクト.json");
+  toast("プロジェクトを書き出しました（テキスト・位置・スタイル。画像は含まれません）");
+};
+$("btnLoad").onclick=()=>$("fileProj").click();
+$("fileProj").addEventListener("change",async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    applyProject(JSON.parse(await f.text()));
+    styleToUI(); buildFontSel();
+    $("textInput").value=getText(state.lang,state.cur);
+    syncPosUI(); refreshEditor(); refreshThumbs(); saveLocal();
+    toast("プロジェクトを読み込みました");
+  }catch(err){ alert("読み込み失敗: "+err.message); }
+  e.target.value="";
+});
+
+/* ================= 初期化 ================= */
+buildLangBar(); buildFontSel(); buildPresets();
+applyProject(loadLocalRaw());
+styleToUI(); syncPosUI(); updateTransUI(); refreshEditor();
+window.app={state, renderSticker, addFiles, importRows, drawTextBlock, refreshEditor, rebuildGrid, selectImage, canvasBlob, gtTranslate, translateLangEmpty, translateAll, canTranslateTo};
+</script>
+</body>
+</html>
