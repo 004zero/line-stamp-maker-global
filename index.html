@@ -157,6 +157,7 @@ dialog h2{font-size:15px; color:var(--ac); margin-bottom:10px;}
       <span id="imgName">画像を読み込んでください</span>
       <button id="btnNext">次 ▶</button>
       <label style="font-size:11px;color:var(--tx2)"><input type="checkbox" id="chkGuide" checked> ガイド表示</label>
+      <button id="btnRetouch" title="この画像の透け（穴・半透明）をまわりの色で直したり、スタンプで模様をコピーして塗れます">🩹 画像を修正</button>
     </div>
     <textarea id="textInput" placeholder="この画像・この言語のテキスト（改行で手動改行）"></textarea>
     <div class="posRow" id="transRow">
@@ -286,6 +287,35 @@ dialog h2{font-size:15px; color:var(--ac); margin-bottom:10px;}
   <div class="dlgBtns">
     <button id="expClose">閉じる</button>
     <button class="primary" id="expRun">選択した言語をZIP作成</button>
+  </div>
+</dialog>
+
+<dialog id="rtDlg" style="max-width:680px">
+  <h2>🩹 画像を修正（透け直し・スタンプ）</h2>
+  <div class="small" style="margin-bottom:8px">🩹 自動で直す＝絵の内側の透け（穴・半透明）をまわりの色で埋める／🐾 スタンプ＝「コピー元」をタップ→透けた場所をなぞるとその色・模様が写る／⭕ 囲んでコピー＝囲んだ範囲をコピーして、ドラッグで好きな場所に置ける（元の絵は消えません）</div>
+  <div class="row" style="margin-bottom:8px">
+    <button id="rtAuto" title="絵の内側で透けてしまっている部分を、まわりの色で自動的に埋めます">🩹 自動で直す</button>
+    <button id="rtStampBtn" class="primary">🐾 スタンプ</button>
+    <button id="rtLassoBtn">⭕ 囲んでコピー</button>
+    <label style="min-width:120px">太さ <input type="range" id="rtSize" min="4" max="120" value="30"></label>
+    <button id="rtUndo">↩ 元に戻す</button>
+  </div>
+  <div class="row" id="rtStampRow" style="margin-bottom:8px">
+    <span class="small" id="rtStatus" style="color:#f59e0b;font-weight:bold">まず「コピー元」にしたい場所をタップしてね</span>
+    <button id="rtRepick">📍 コピー元を選び直す</button>
+  </div>
+  <div class="row" id="rtFloatRow" style="display:none;margin-bottom:8px">
+    <span class="small" style="color:var(--ac);font-weight:bold">コピーした部分をドラッグで移動して…</span>
+    <button id="rtPlace" class="primary">✅ ここに置く</button>
+    <button id="rtFloatCancel">✕ やめる</button>
+  </div>
+  <div id="rtWrap" style="position:relative;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:repeating-conic-gradient(#4a4f56 0% 25%, #33373d 0% 50%) 50% / 16px 16px;display:flex;align-items:center;justify-content:center;min-height:200px;padding:8px">
+    <canvas id="rtCv" style="max-width:100%;max-height:52vh;touch-action:none;cursor:crosshair"></canvas>
+    <div id="rtMarker" style="position:absolute;width:20px;height:20px;border:3px solid #f59e0b;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.9), inset 0 0 0 2px rgba(255,255,255,.9);pointer-events:none;display:none;transform:translate(-50%,-50%);z-index:5"></div>
+  </div>
+  <div class="dlgBtns">
+    <button id="rtCancel">キャンセル</button>
+    <button class="primary" id="rtApply">✔ この内容で反映</button>
   </div>
 </dialog>
 
@@ -1249,6 +1279,282 @@ $("fileProj").addEventListener("change",async e=>{
   }catch(err){ alert("読み込み失敗: "+err.message); }
   e.target.value="";
 });
+
+/* ================= 🩹 画像を修正（透け直し・スタンプ・囲んでコピー） ================= */
+let rt=null;
+const rtCv=$("rtCv"), rtCtx=rtCv.getContext("2d",{willReadFrequently:true});
+
+$("btnRetouch").onclick=()=>{
+  const item=state.items[state.cur];
+  if(!item){ toast("先に画像を読み込んでください"); return; }
+  rtCv.width=item.img.width; rtCv.height=item.img.height;
+  rtCtx.clearRect(0,0,rtCv.width,rtCv.height);
+  rtCtx.drawImage(item.img,0,0);
+  rt={ item, history:[], mode:"stamp", src:null, pick:false, lassoMode:false, lassoing:false,
+       lassoPts:null, lassoSnap:null, off:null, snap:null, brush:null, drawing:false, last:null,
+       floating:null, baseSnap:null, floDrag:null };
+  $("rtFloatRow").style.display="none";
+  rtSetMode("stamp");
+  $("rtDlg").showModal();
+};
+$("rtCancel").onclick=()=>{ $("rtDlg").close(); rt=null; };
+$("rtDlg").addEventListener("close",()=>{ rt=null; $("rtMarker").style.display="none"; });
+$("rtApply").onclick=()=>{
+  if(!rt) return;
+  if(rt.floating) rtFloatCommit();
+  const c=document.createElement("canvas"); c.width=rtCv.width; c.height=rtCv.height;
+  c.getContext("2d").drawImage(rtCv,0,0);
+  rt.item.img=c; // drawImage互換なのでcanvasのままでOK
+  $("rtDlg").close(); rt=null;
+  rebuildGrid(); selectImage(state.cur);
+  toast("画像を修正しました 🩹");
+};
+function rtSetMode(m){
+  if(rt) rt.mode=m;
+  if(rt && m!=="lasso") rt.lassoMode=false;
+  $("rtStampBtn").classList.toggle("primary", m==="stamp");
+  $("rtLassoBtn").classList.toggle("primary", m==="lasso");
+  rtStatus(); rtMarker();
+}
+function rtStatus(){
+  const el=$("rtStatus");
+  if(!rt){ el.textContent=""; return; }
+  if(rt.mode==="lasso") el.textContent="コピーしたい場所をぐるっと囲んでね（元の絵は消えません）";
+  else el.textContent=(rt.src && !rt.pick)
+    ? "なぞった場所に、コピー元（📍オレンジの丸）の色・模様が写ります"
+    : "まず「コピー元」にしたい場所（きれいな毛や模様）をタップしてね";
+}
+function rtMarker(){
+  const mk=$("rtMarker");
+  if(!rt || !rt.src || rt.mode!=="stamp"){ mk.style.display="none"; return; }
+  const cr=rtCv.getBoundingClientRect(), hr=$("rtWrap").getBoundingClientRect();
+  const size=(+$("rtSize").value||30);
+  const dpx=Math.max(14, size*cr.width/rtCv.width);
+  mk.style.width=dpx+"px"; mk.style.height=dpx+"px";
+  mk.style.display="block";
+  mk.style.left=(cr.left-hr.left + rt.src.x/rtCv.width*cr.width)+"px";
+  mk.style.top=(cr.top-hr.top + rt.src.y/rtCv.height*cr.height)+"px";
+}
+$("rtSize").addEventListener("input", rtMarker);
+$("rtRepick").onclick=()=>{ if(!rt) return; rt.pick=true; rtSetMode("stamp"); };
+$("rtStampBtn").onclick=()=>rtSetMode("stamp");
+$("rtLassoBtn").onclick=()=>{ if(!rt) return; if(rt.floating) rtFloatCommit(); rt.lassoMode=true; rtSetMode("lasso"); };
+$("rtUndo").onclick=()=>{
+  if(!rt || !rt.history.length){ toast("これ以上戻せません"); return; }
+  if(rt.floating){ rtFloatCancelFn(); return; }
+  rtCtx.putImageData(rt.history.pop(),0,0);
+};
+$("rtPlace").onclick=()=>rtFloatCommit();
+$("rtFloatCancel").onclick=()=>rtFloatCancelFn();
+function rtSaveHistory(){
+  rt.history.push(rtCtx.getImageData(0,0,rtCv.width,rtCv.height));
+  if(rt.history.length>20) rt.history.shift();
+}
+function rtXY(e){
+  const r=rtCv.getBoundingClientRect();
+  return { x:(e.clientX-r.left)*(rtCv.width/r.width), y:(e.clientY-r.top)*(rtCv.height/r.height) };
+}
+rtCv.addEventListener("pointerdown",e=>{
+  if(!rt) return;
+  e.preventDefault();
+  try{ rtCv.setPointerCapture(e.pointerId); }catch(_){}
+  const p=rtXY(e);
+  if(rt.floating){ rt.floDrag={ dx:rt.floating.x-p.x, dy:rt.floating.y-p.y }; return; }
+  if(rt.mode==="lasso"){
+    rt.lassoing=true;
+    rt.lassoPts=[p];
+    rt.lassoSnap=rtCtx.getImageData(0,0,rtCv.width,rtCv.height);
+    return;
+  }
+  // 🐾スタンプ
+  const needPick=!rt.src || rt.pick || rt.src.x>=rtCv.width || rt.src.y>=rtCv.height;
+  if(needPick){
+    const px=clamp(Math.round(p.x),0,rtCv.width-1), py=clamp(Math.round(p.y),0,rtCv.height-1);
+    const d=rtCtx.getImageData(px,py,1,1).data;
+    if(d[3]<10){ toast("そこは透明な場所です。色や模様のある場所をタップしてね"); return; }
+    rt.src={x:p.x,y:p.y}; rt.pick=false;
+    rtStatus(); rtMarker();
+    toast("📍 コピー元を覚えました。透けている場所をなぞってね");
+    return;
+  }
+  rtSaveHistory();
+  rt.off={ dx:rt.src.x-p.x, dy:rt.src.y-p.y };
+  const s=document.createElement("canvas"); s.width=rtCv.width; s.height=rtCv.height;
+  s.getContext("2d").drawImage(rtCv,0,0);
+  rt.snap=s;
+  rt.brush=document.createElement("canvas");
+  rt.drawing=true; rt.last=p;
+  rtStampStroke(p,p);
+});
+rtCv.addEventListener("pointermove",e=>{
+  if(!rt) return;
+  const p=rtXY(e);
+  if(rt.floating && rt.floDrag){
+    rt.floating.x=Math.round(p.x+rt.floDrag.dx);
+    rt.floating.y=Math.round(p.y+rt.floDrag.dy);
+    rtDrawFloating();
+    return;
+  }
+  if(rt.lassoing){
+    rt.lassoPts.push(p);
+    rtCtx.putImageData(rt.lassoSnap,0,0);
+    rtCtx.save();
+    rtCtx.strokeStyle="#f59e0b"; rtCtx.lineWidth=Math.max(2,rtCv.width/300);
+    rtCtx.setLineDash([8,6]); rtCtx.lineJoin="round";
+    rtCtx.beginPath(); rtCtx.moveTo(rt.lassoPts[0].x,rt.lassoPts[0].y);
+    for(const q of rt.lassoPts) rtCtx.lineTo(q.x,q.y);
+    rtCtx.stroke(); rtCtx.restore();
+    return;
+  }
+  if(rt.drawing){ rtStampStroke(rt.last,p); rt.last=p; }
+});
+const rtUp=e=>{
+  if(!rt) return;
+  if(rt.floDrag){ rt.floDrag=null; return; }
+  if(rt.lassoing){
+    rt.lassoing=false;
+    rtCtx.putImageData(rt.lassoSnap,0,0);
+    const pts=rt.lassoPts||[];
+    rt.lassoPts=null; rt.lassoSnap=null;
+    if(pts.length>2) rtLassoCopy(pts);
+    else toast("もう少し大きく囲んでね");
+    return;
+  }
+  rt.drawing=false;
+};
+rtCv.addEventListener("pointerup",rtUp);
+rtCv.addEventListener("pointercancel",rtUp);
+function rtStampStroke(a,b){
+  const r=Math.max(2,(+$("rtSize").value||30)/2);
+  const dist=Math.hypot(b.x-a.x,b.y-a.y);
+  const n=Math.max(1,Math.ceil(dist/Math.max(1,r/2)));
+  for(let i=0;i<=n;i++) rtStampDab(a.x+(b.x-a.x)*i/n, a.y+(b.y-a.y)*i/n, r);
+}
+function rtStampDab(x,y,r){
+  const size=Math.ceil(r*2);
+  const t=rt.brush;
+  t.width=size; t.height=size;
+  const tc=t.getContext("2d");
+  tc.drawImage(rt.snap, x+rt.off.dx-r, y+rt.off.dy-r, size, size, 0, 0, size, size);
+  const gr=tc.createRadialGradient(r,r,r*0.55,r,r,r);
+  gr.addColorStop(0,"rgba(0,0,0,1)");
+  gr.addColorStop(1,"rgba(0,0,0,0)");
+  tc.globalCompositeOperation="destination-in";
+  tc.fillStyle=gr;
+  tc.fillRect(0,0,size,size);
+  rtCtx.drawImage(t,x-r,y-r);
+}
+function rtLassoCopy(pts){
+  const w=rtCv.width, h=rtCv.height;
+  let minX=w,minY=h,maxX=0,maxY=0;
+  for(const q of pts){
+    if(q.x<minX)minX=q.x; if(q.x>maxX)maxX=q.x;
+    if(q.y<minY)minY=q.y; if(q.y>maxY)maxY=q.y;
+  }
+  minX=Math.max(0,Math.floor(minX)); minY=Math.max(0,Math.floor(minY));
+  maxX=Math.min(w,Math.ceil(maxX)); maxY=Math.min(h,Math.ceil(maxY));
+  const cw=maxX-minX, ch=maxY-minY;
+  if(cw<4||ch<4){ toast("もう少し大きく囲んでね"); return; }
+  const patch=document.createElement("canvas"); patch.width=cw; patch.height=ch;
+  const pc=patch.getContext("2d");
+  pc.drawImage(rtCv,minX,minY,cw,ch,0,0,cw,ch);
+  const mask=document.createElement("canvas"); mask.width=cw; mask.height=ch;
+  const mc=mask.getContext("2d");
+  mc.filter=`blur(${Math.max(1,Math.min(cw,ch)/50)}px)`;
+  mc.fillStyle="#fff";
+  mc.beginPath();
+  mc.moveTo(pts[0].x-minX,pts[0].y-minY);
+  for(const q of pts) mc.lineTo(q.x-minX,q.y-minY);
+  mc.closePath(); mc.fill();
+  pc.globalCompositeOperation="destination-in";
+  pc.drawImage(mask,0,0);
+  rtSaveHistory();
+  rt.baseSnap=rtCtx.getImageData(0,0,w,h);
+  rt.floating={ img:patch, x:minX, y:minY };
+  rtDrawFloating();
+  $("rtFloatRow").style.display="flex";
+  rtSetMode("stamp");
+  toast("囲んだ部分をコピーしました。ドラッグで移動→「✅ ここに置く」");
+}
+function rtDrawFloating(){
+  if(!rt||!rt.floating||!rt.baseSnap) return;
+  rtCtx.putImageData(rt.baseSnap,0,0);
+  rtCtx.drawImage(rt.floating.img, rt.floating.x, rt.floating.y);
+}
+function rtFloatCommit(){
+  if(!rt||!rt.floating) return;
+  rtDrawFloating();
+  rt.floating=null; rt.baseSnap=null; rt.floDrag=null;
+  $("rtFloatRow").style.display="none";
+}
+function rtFloatCancelFn(){
+  if(!rt||!rt.floating) return;
+  rtCtx.putImageData(rt.baseSnap,0,0);
+  rt.history.pop();
+  rt.floating=null; rt.baseSnap=null; rt.floDrag=null;
+  $("rtFloatRow").style.display="none";
+}
+$("rtAuto").onclick=()=>{
+  if(!rt) return;
+  if(rt.floating) rtFloatCommit();
+  const w=rtCv.width, h=rtCv.height, n=w*h;
+  const id=rtCtx.getImageData(0,0,w,h);
+  const d=id.data;
+  const SOLID=250, CLEAR=30;
+  /* 0=しっかり塗られている 1=外側（背景・輪郭ぎわ、触らない） 2=直す候補 3=埋める待ち */
+  const st=new Uint8Array(n);
+  for(let i=0;i<n;i++) st[i]=d[i*4+3]>=SOLID?0:2;
+  const queue=new Int32Array(n);
+  let qh=0, qt=0;
+  const pushOut=i=>{ if(st[i]===2 && d[i*4+3]<CLEAR){ st[i]=1; queue[qt++]=i; } };
+  for(let x=0;x<w;x++){ pushOut(x); pushOut((h-1)*w+x); }
+  for(let y=0;y<h;y++){ pushOut(y*w); pushOut(y*w+w-1); }
+  while(qh<qt){
+    const i=queue[qh++], x=i%w, y=(i/w)|0;
+    if(x>0)pushOut(i-1); if(x<w-1)pushOut(i+1);
+    if(y>0)pushOut(i-w); if(y<h-1)pushOut(i+w);
+  }
+  /* 外側に接する半透明2pxは輪郭のなめらかさなので残す */
+  for(let pass=0;pass<2;pass++){
+    const rim=[];
+    for(let i=0;i<n;i++){
+      if(st[i]!==2) continue;
+      const x=i%w, y=(i/w)|0;
+      if((x>0&&st[i-1]===1)||(x<w-1&&st[i+1]===1)||(y>0&&st[i-w]===1)||(y<h-1&&st[i+w]===1)) rim.push(i);
+    }
+    for(const i of rim) st[i]=1;
+  }
+  qh=qt=0;
+  for(let i=0;i<n;i++){
+    if(st[i]!==2) continue;
+    const x=i%w, y=(i/w)|0;
+    if((x>0&&st[i-1]===0)||(x<w-1&&st[i+1]===0)||(y>0&&st[i-w]===0)||(y<h-1&&st[i+w]===0)){ st[i]=3; queue[qt++]=i; }
+  }
+  if(qt===0){ toast("絵の内側に透けている部分は見つかりませんでした"); return; }
+  rtSaveHistory();
+  let fixed=0;
+  while(qh<qt){
+    const i=queue[qh++], x=i%w, y=(i/w)|0;
+    let r=0,g=0,b=0,c=0;
+    const acc=j=>{ if(st[j]===0){ const k=j*4; r+=d[k]; g+=d[k+1]; b+=d[k+2]; c++; } };
+    if(x>0){ acc(i-1); if(y>0)acc(i-w-1); if(y<h-1)acc(i+w-1); }
+    if(x<w-1){ acc(i+1); if(y>0)acc(i-w+1); if(y<h-1)acc(i+w+1); }
+    if(y>0)acc(i-w); if(y<h-1)acc(i+w);
+    /* 半透明なら元の色を活かし、足りない分だけまわりの平均色で補う */
+    const k=i*4, a=d[k+3]/255;
+    d[k]=Math.round(d[k]*a+(r/c)*(1-a));
+    d[k+1]=Math.round(d[k+1]*a+(g/c)*(1-a));
+    d[k+2]=Math.round(d[k+2]*a+(b/c)*(1-a));
+    d[k+3]=255;
+    st[i]=0;
+    fixed++;
+    const push=j=>{ if(st[j]===2){ st[j]=3; queue[qt++]=j; } };
+    if(x>0)push(i-1); if(x<w-1)push(i+1);
+    if(y>0)push(i-w); if(y<h-1)push(i+w);
+  }
+  rtCtx.putImageData(id,0,0);
+  toast(`透けを直しました（${fixed.toLocaleString()}ピクセル）🩹`);
+};
 
 /* ================= 初期化 ================= */
 buildLangBar(); buildFontSel(); buildPresets();
