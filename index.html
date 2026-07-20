@@ -157,6 +157,7 @@ dialog h2{font-size:15px; color:var(--ac); margin-bottom:10px;}
       <span id="imgName">画像を読み込んでください</span>
       <button id="btnNext">次 ▶</button>
       <label style="font-size:11px;color:var(--tx2)"><input type="checkbox" id="chkGuide" checked> ガイド表示</label>
+      <button id="btnAlphaCheck" title="透過漏れ（LINE審査で弾かれる箇所）を赤く表示します">🔴 透過チェック</button>
       <button id="btnRetouch" title="この画像の透け（穴・半透明）をまわりの色で直したり、スタンプで模様をコピーして塗れます">🩹 画像を修正</button>
     </div>
     <textarea id="textInput" placeholder="この画像・この言語のテキスト（改行で手動改行）"></textarea>
@@ -282,6 +283,9 @@ dialog h2{font-size:15px; color:var(--ac); margin-bottom:10px;}
   <div class="row">
     <label><input type="checkbox" id="expMainText"> メイン/タブ画像にも文字を入れる</label>
     <label>画像の余白 <input type="number" id="expMargin" min="0" max="40" value="10" style="width:50px">px</label>
+  </div>
+  <div class="row" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);">
+    <label><input type="checkbox" id="expAlphaFix" checked> 🩹 <b>透過漏れを自動で修正してから書き出す</b>（LINE審査対策・推奨）</label>
   </div>
   <div id="expLog"></div>
   <div class="dlgBtns">
@@ -563,6 +567,72 @@ function drawTextBlock(c2d, text, pos, st, fontFam){
   return fit;
 }
 
+/* ================= 透過漏れチェック＆自動修正 ================= */
+// LINE審査の「背景が部分的に透過漏れ」「テキスト周辺が白く透過漏れ」を防ぐ。
+// 外周から連結した領域を「背景」とみなし、完全透明にする。
+const ALPHA_FG_TH=200;   // これ以上不透明なら前景（絵柄）とみなす
+function alphaFloodBg(d,W,H,fgTh){
+  const bg=new Uint8Array(W*H), st=new Int32Array(W*H); let sp=0;
+  const push=p=>{ if(!bg[p] && d[p*4+3]<fgTh){ bg[p]=1; st[sp++]=p; } };
+  for(let x=0;x<W;x++){ push(x); push((H-1)*W+x); }
+  for(let y=0;y<H;y++){ push(y*W); push(y*W+W-1); }
+  while(sp>0){
+    const p=st[--sp], x=p%W, y=(p-x)/W;
+    if(x>0)push(p-1); if(x<W-1)push(p+1); if(y>0)push(p-W); if(y<H-1)push(p+W);
+  }
+  return bg;
+}
+function alphaScan(d,W,H,fgTh){
+  const bg=alphaFloodBg(d,W,H,fgTh); let bgLeak=0,faint=0,ghost=0;
+  for(let p=0;p<W*H;p++){
+    const i=p*4,a=d[i+3];
+    if(a===0){ if(d[i]||d[i+1]||d[i+2]) ghost++; continue; }
+    if(a===255) continue;
+    if(bg[p]) bgLeak++;
+    if(a<=16) faint++;
+  }
+  return {bgLeak,faint,ghost,total:bgLeak+faint+ghost};
+}
+function alphaFixData(d,W,H,fgTh){
+  const bg=alphaFloodBg(d,W,H,fgTh);
+  for(let p=0;p<W*H;p++){
+    const i=p*4;
+    if(bg[p]){ d[i]=d[i+1]=d[i+2]=d[i+3]=0; continue; }
+    const a=d[i+3];
+    if(a===0){ d[i]=d[i+1]=d[i+2]=0; continue; }
+    if(a<=16){ d[i]=d[i+1]=d[i+2]=d[i+3]=0; continue; }
+    if(a<255){ // 白背景で合成された色を元に戻す
+      const af=a/255, inv=255*(1-af);
+      for(let k=0;k<3;k++){ const v=(d[i+k]-inv)/af; d[i+k]=v<0?0:(v>255?255:Math.round(v)); }
+    }
+  }
+  return d;
+}
+function alphaFixCanvas(cv,fgTh){
+  const g=cv.getContext("2d"), im=g.getImageData(0,0,cv.width,cv.height);
+  alphaFixData(im.data,cv.width,cv.height,fgTh||ALPHA_FG_TH);
+  g.putImageData(im,0,0);
+  return cv;
+}
+function alphaScanCanvas(cv,fgTh){
+  const im=cv.getContext("2d").getImageData(0,0,cv.width,cv.height);
+  return alphaScan(im.data,cv.width,cv.height,fgTh||ALPHA_FG_TH);
+}
+function alphaMarkCanvas(src,fgTh){
+  const W=src.width,H=src.height;
+  const d=src.getContext("2d").getImageData(0,0,W,H).data;
+  const bg=alphaFloodBg(d,W,H,fgTh||ALPHA_FG_TH);
+  const out=document.createElement("canvas"); out.width=W; out.height=H;
+  const octx=out.getContext("2d"), o=octx.createImageData(W,H), q=o.data;
+  for(let p=0;p<W*H;p++){
+    const i=p*4,a=d[i+3];
+    const bad=(a>0&&bg[p])||(a>0&&a<=16)||(a===0&&(d[i]||d[i+1]||d[i+2]));
+    if(bad){ q[i]=255;q[i+1]=40;q[i+2]=70;q[i+3]=255; }
+    else { q[i]=d[i];q[i+1]=d[i+1];q[i+2]=d[i+2];q[i+3]=Math.min(a,60); }
+  }
+  octx.putImageData(o,0,0);
+  return out;
+}
 function scaleStyleForOutput(st, k){
   if(k===1) return st;
   return {...st,
@@ -628,6 +698,16 @@ function refreshEditor(){
   const item=state.items[state.cur];
   ctx.clearRect(0,0,370,320);
   if(item){
+    if(alphaCheckMode){
+      const raw=renderSticker(state.cur, state.lang, {});
+      const scan=alphaScanCanvas(raw);
+      ctx.drawImage(alphaMarkCanvas(raw),0,0);
+      $("imgName").textContent = scan.total
+        ? `🔴 透過漏れ ${scan.total}px（赤い部分）— 書き出し時に自動修正されます`
+        : `✅ 透過漏れなし — ${item.name}`;
+      scheduleThumbs();
+      return;
+    }
     const c=renderSticker(state.cur, state.lang, {guide:$("chkGuide").checked});
     ctx.drawImage(c,0,0);
     $("imgName").textContent=`${state.cur+1} / ${state.items.length}：${item.name}`;
@@ -912,6 +992,17 @@ $("textInput").addEventListener("input",()=>{
 $("btnPrev").onclick=()=>selectImage(state.cur-1);
 $("btnNext").onclick=()=>selectImage(state.cur+1);
 $("chkGuide").onchange=()=>refreshEditor();
+let alphaCheckMode=false;
+$("btnAlphaCheck").onclick=()=>{
+  if(!state.items.length){ toast("先に画像を読み込んでください"); return; }
+  alphaCheckMode=!alphaCheckMode;
+  const b=$("btnAlphaCheck");
+  b.style.background=alphaCheckMode?"var(--ac)":"";
+  b.style.color=alphaCheckMode?"#fff":"";
+  b.style.fontWeight=alphaCheckMode?"bold":"";
+  refreshEditor();
+  if(alphaCheckMode) toast("赤い部分が透過漏れです（書き出し時に自動修正されます）",3000);
+};
 
 /* ================= 画像読み込み ================= */
 $("btnLoadImg").onclick=()=>$("fileImg").click();
@@ -1189,18 +1280,29 @@ $("expRun").onclick=async ()=>{
       if(count<1){ log(`⚠ ${l.label}：画像がないためスキップ`); continue; }
       log(`▶ ${l.label}：${count}枚（${outW}×${outH}px）で作成中…`);
       const zip=new JSZip();
+      const doFix=$("expAlphaFix").checked;
+      let leakBefore=0, leakAfter=0;
+      const prep=c=>{
+        if(doFix){
+          const b=alphaScanCanvas(c); leakBefore+=b.total;
+          alphaFixCanvas(c);
+          leakAfter+=alphaScanCanvas(c).total;
+        }
+        return c;
+      };
       for(let i=0;i<count;i++){
-        const c=renderSticker(i,lk,{margin,outW,outH});
+        const c=prep(renderSticker(i,lk,{margin,outW,outH}));
         zip.file(String(i+1).padStart(2,"0")+".png", await canvasBlob(c));
       }
       let extra="";
       if(isLine){
-        const mainC=scaleInto(renderSticker(mainIdx,lk,{margin,withText:mtText}),240,240);
-        const tabC=scaleInto(renderSticker(tabIdx,lk,{margin,withText:mtText}),96,74);
+        const mainC=prep(scaleInto(renderSticker(mainIdx,lk,{margin,withText:mtText}),240,240));
+        const tabC=prep(scaleInto(renderSticker(tabIdx,lk,{margin,withText:mtText}),96,74));
         zip.file("main.png",await canvasBlob(mainC));
         zip.file("tab.png",await canvasBlob(tabC));
         extra=" + main.png(240×240) + tab.png(96×74)";
       }
+      if(doFix) extra += `｜🩹透過漏れ ${leakBefore}px→${leakAfter}px`;
       const blob=await zip.generateAsync({type:"blob"});
       const langName=l.label.replace(/[（）()\/\s]/g,"");
       const zipName=isLine ? `LINEスタンプ_${langName}_${count}個.zip`
